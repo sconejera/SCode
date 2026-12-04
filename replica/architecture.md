@@ -28,3 +28,7 @@ Perfil con proveedor, protocolo, endpoint, modelo y autenticación. Proponer NVI
 ## Contratos ampliados
 
 El registro de skills y la detección de herramientas implementan, respectivamente, [skills-compat.md](skills-compat.md) y [model-capabilities.md](model-capabilities.md). No fijar soporte por nombre, asumir paridad por usar un formato común ni ocultar dependencias faltantes.
+
+## Decisión técnica y orquestación
+
+La elección de stack y el contrato de datos/IPC están en [technical-contracts.md](technical-contracts.md). La especificación de delegación, concurrencia y recuperación está en [multiagent-contract.md](multiagent-contract.md). Estos documentos sustituyen cualquier lectura de decisiones técnicas como pendientes de una elección de Codex; la compatibilidad del empaquetado aún debe comprobarse.

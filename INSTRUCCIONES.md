@@ -45,3 +45,7 @@ Este marco es **metodología suplementaria de planificación y ejecución**, no 
 11. **deploy** — **Contrato:** paquete de release, preflight, ambiente, DNS, monitoreo y recuperación/rollback. **Depende de:** todas las puertas previas, pruebas aceptadas, seguridad, credenciales, presupuesto y autorización explícita de producción. **Aceptación:** preflight reproducible, rebrand/licencias limpios, procedimiento de reversa y aprobación de Sebastián antes de cualquier cambio en vivo. **Queda a cargo de:** Codex prepara tras autorización; Sebastián autoriza y controla el release; La Dot revisa evidencia. Fuera de alcance en esta tarea: desplegar, publicar o activar servicios.
 
 **Estado de este cambio:** documentación e investigación solamente. Ninguna fase de implementación, backend, pruebas de producto, publicación o despliegue se declara ejecutada o aprobada por añadir este marco.
+
+## Fuente vigente de implementación
+
+Usa [las skills incluidas](.agents/skills/README.md), [los contratos técnicos](replica/technical-contracts.md), [el desglose](replica/requirements-breakdown.md) y [la cola de implementación](replica/IMPLEMENTATION-QUEUE.md). No consumas ws/ ni los ZIP históricos como especificación actual. Para decisiones de plataforma y pruebas pendientes, consulta [la línea base](replica/baseline-status.md).

@@ -9,7 +9,7 @@ Aplica a todo el trabajo de Codex en este proyecto. Leer primero este archivo, l
 - **MegaCave**: aplicar la skill de ese nombre para mantener la comunicación breve, sin perder decisiones ni evidencia.
 - **RTK**: canalizar por RTK los comandos de inspección y desarrollo que soporte. No perder códigos de salida, errores ni evidencia. Si un comando puntual no es compatible, indicar la excepción técnica; no omitir RTK en el resto.
 - **Ponytail FULL**: quitar sobreingeniería, reutilizar lo válido y evitar duplicaciones. No usar ULTRA ni reducir funcionalidad para ahorrar cuota.
-- **Token Efficiency**: usar la skill instalada del entorno local (ruta en Windows: C:\Users\seb69\.agents\skills\token-efficiency\SKILL.md). Leer solo el contexto necesario para el bloque y emitir resúmenes concisos y comprobables.
+- **Token Efficiency**: usar la skill instalada del entorno local por nombre en el entorno activo. Leer solo el contexto necesario para el bloque y emitir resúmenes concisos y comprobables.
 - Si falta una herramienta o skill obligatoria en el entorno efectivo, informar el bloqueo antes de escribir. No sustituirla, instalarla ni afirmar que se usó sin evidencia.
 
 ## 2. Responsabilidades y cierre del hito

@@ -19,3 +19,13 @@ Proyecto de agente de desarrollo multimodelo con identidad, interfaz y motor pro
 - Validación documental en PowerShell: ./scripts/verify-package.ps1 desde la raíz del repositorio. No ejecuta pruebas del producto ni llama a modelos.
 
 El ZIP de la raíz es la entrega inicial; se conserva como archivo histórico. El árbol del repositorio y su README son la referencia actual.
+
+## Especificación de implementación
+
+- [Stack y contratos del motor](replica/technical-contracts.md)
+- [Orquestación multiagente](replica/multiagent-contract.md)
+- [Estado de versiones y evidencia](replica/baseline-status.md)
+- [Desglose de requisitos](replica/requirements-breakdown.md)
+- [Orden de implementación](replica/IMPLEMENTATION-QUEUE.md)
+
+La carpeta ws/ dentro de la investigación y ambos ZIP son históricos. No se usan como matriz operativa ni los ingiere el validador.
