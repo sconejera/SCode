@@ -48,7 +48,7 @@ Este marco es **metodología suplementaria de planificación y ejecución**, no 
 
 ## Fuente vigente de implementación
 
-Usa [las skills incluidas](.agents/skills/README.md), [los contratos técnicos](replica/technical-contracts.md), [el desglose](replica/requirements-breakdown.md) y [la cola de implementación](replica/IMPLEMENTATION-QUEUE.md). No consumas ws/ ni los ZIP históricos como especificación actual. Para decisiones de plataforma y pruebas pendientes, consulta [la línea base](replica/baseline-status.md).
+Usa [las skills incluidas](.agents/skills/README.md), [los contratos técnicos](replica/technical-contracts.md), [el desglose](replica/requirements-breakdown.md) y [la cola de implementación](replica/IMPLEMENTATION-QUEUE.md). Las copias ws/ y los ZIP históricos fueron retirados de main; consulta el expediente anterior en el historial solo como antecedente, no como especificación actual. Para decisiones de plataforma y pruebas pendientes, consulta [la línea base](replica/baseline-status.md).
 
 ## Preparación técnica posterior al marco histórico
 

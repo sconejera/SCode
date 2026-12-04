@@ -18,7 +18,7 @@ Proyecto de agente de desarrollo multimodelo con identidad, interfaz y motor pro
 - [Compatibilidad de skills](replica/skills-compat.md) y [capacidades por modelo](replica/model-capabilities.md).
 - Validación documental en PowerShell: ./scripts/verify-package.ps1 desde la raíz del repositorio. No ejecuta pruebas del producto ni llama a modelos.
 
-El ZIP de la raíz es la entrega inicial; se conserva como archivo histórico. El árbol del repositorio y su README son la referencia actual.
+El árbol actual y su README son la referencia vigente.
 
 ## Especificación de implementación
 
@@ -28,7 +28,7 @@ El ZIP de la raíz es la entrega inicial; se conserva como archivo histórico. E
 - [Desglose de requisitos](replica/requirements-breakdown.md)
 - [Orden de implementación](replica/IMPLEMENTATION-QUEUE.md)
 
-La carpeta ws/ dentro de la investigación y ambos ZIP son históricos. No se usan como matriz operativa ni los ingiere el validador.
+Los dos ZIP históricos y la carpeta ws/ de Cue se retiraron de main para evitar usar versiones divergentes de la especificación. El [expediente anterior](https://github.com/sconejera/SCode/tree/ed7cbe50586f16fbefdcb66feba77cc5206ccdf0) permanece recuperable en el historial Git. El apéndice único y las capturas principales se conservan en la investigación vigente.
 
 ## Ruta para construir SCode
 

@@ -1,6 +1,6 @@
 # Investigación de SCode: Claude Code
 
-La copia de trabajo vigente es la que está en esta carpeta. El ZIP de Cue y su carpeta ws/ se conservan íntegros como evidencia histórica; no son una segunda matriz operativa.
+La copia de trabajo vigente es la que está en esta carpeta. El ZIP de Cue y las copias de ws/ se retiraron de main para evitar divergencias; pueden consultarse en el [expediente histórico](https://github.com/sconejera/SCode/tree/ed7cbe50586f16fbefdcb66feba77cc5206ccdf0/replica/investigacion-cue). El apéndice único se conserva en referencias/ y las capturas principales no se modificaron.
 
 | Entregable | Uso |
 |---|---|
@@ -11,6 +11,6 @@ La copia de trabajo vigente es la que está en esta carpeta. El ZIP de Cue y su 
 | [GAUNTLET-LOG.md](GAUNTLET-LOG.md) | Pasadas y límites de evidencia |
 | [FUENTES.csv](FUENTES.csv) | Índice de fuentes |
 | [AUDITORIA-ESTATICA-CLAUDESETUP.md](AUDITORIA-ESTATICA-CLAUDESETUP.md) | Análisis limitado del instalador y observación de la interfaz |
-| [Apéndice de verificación](ws/referencias/claude-code-notes-verification.md) | Notas contrastadas con documentación |
+| [Apéndice de verificación](referencias/claude-code-notes-verification.md) | Notas contrastadas con documentación |
 
 **Distinción de evidencia:** un GET HTTP 200 de catálogo y un POST HTTP 403 de NVIDIA son observaciones de API, no evidencia de implementación ni de tool calling. En el delta vigente aparecen separados en observacion_api; las nueve capacidades de la extensión multimodelo siguen PENDIENTE como requisitos de la app. Los 117 dictámenes de paridad están ABIERTOS.
