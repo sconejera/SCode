@@ -1,2 +1,21 @@
 # SCode
-Agentic 
+
+Proyecto de agente de desarrollo multimodelo con identidad, interfaz y motor propios. La meta es paridad funcional verificable con Claude Code, con APIs de modelos configurables y detección de herramientas por modelo. No depende de Claude Code, OpenCode u otro agente como motor.
+
+**Estado:** investigación y especificación. Las matrices registran 117 requisitos y 117 casos de aceptación. Ninguno está aprobado como paridad del producto. La referencia provisional de CLI es Claude Code v2.1.337; cada otra superficie necesita su propia evidencia y línea base.
+
+## Empezar
+
+1. [Reglas de trabajo y responsabilidades](AGENTS.md)
+2. [Plan y checklist](CHECKLIST.md)
+3. [Instrucciones para la implementación](INSTRUCCIONES.md)
+4. [Investigación de Cue y sus entregables](replica/investigacion-cue/README.md)
+5. [Matriz de requisitos](replica/features.csv), [casos](replica/test-cases.csv) y [criterio de paridad](replica/parity.md)
+
+## Diseño y verificación
+
+- [Reconocimiento](replica/recon.md), [arquitectura](replica/architecture.md), [diseño](replica/design/components.md) y [bitácora](replica/build-log.md).
+- [Compatibilidad de skills](replica/skills-compat.md) y [capacidades por modelo](replica/model-capabilities.md).
+- Validación documental en PowerShell: ./scripts/verify-package.ps1 desde la raíz del repositorio. No ejecuta pruebas del producto ni llama a modelos.
+
+El ZIP de la raíz es la entrega inicial; se conserva como archivo histórico. El árbol del repositorio y su README son la referencia actual.
