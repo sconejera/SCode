@@ -19,3 +19,7 @@ Aplica a todo el trabajo de Codex en este proyecto. Leer primero este archivo, l
 3. **Sebastián ejecuta las pruebas.** Ejecuta las pruebas del original y de la réplica que correspondan al hito y aporta sus resultados. Ni Codex ni la Dot las ejecutan en su lugar. No declarar paridad ni cerrar un hito con revisión documental sola o sin resultados de prueba aportados por Sebastián.
 
 Orden: implementación de Codex → auditoría independiente de la Dot → pruebas de Sebastián. El alcance sigue siendo paridad funcional total por ingeniería inversa de caja negra, motor propio, sin motores de terceros y con APIs públicas configurables por el usuario. La eficiencia no elimina requisitos ni altera criterios de aceptación.
+
+## 3. Precedencia de las skills de desarrollo y contratos
+
+Aplicar [CONTROL-PARIDAD-Y-SKILLS.md](replica/CONTROL-PARIDAD-Y-SKILLS.md) antes de invocar una skill vendorizada. Sus plantillas son auxiliares; prevalecen las decisiones del usuario y las reglas específicas de SCode. No usar parity.py como certificador ni reducir alcance. El [plan maestro](replica/PLAN-MAESTRO-IMPLEMENTACION.md) y el [contrato operativo](replica/runtime-contract.md) concretan los hitos sin cambiar autorización, responsabilidades ni matriz histórica.

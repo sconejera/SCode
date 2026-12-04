@@ -49,3 +49,7 @@ Este marco es **metodología suplementaria de planificación y ejecución**, no 
 ## Fuente vigente de implementación
 
 Usa [las skills incluidas](.agents/skills/README.md), [los contratos técnicos](replica/technical-contracts.md), [el desglose](replica/requirements-breakdown.md) y [la cola de implementación](replica/IMPLEMENTATION-QUEUE.md). No consumas ws/ ni los ZIP históricos como especificación actual. Para decisiones de plataforma y pruebas pendientes, consulta [la línea base](replica/baseline-status.md).
+
+## Preparación técnica posterior al marco histórico
+
+Las seis skills fueron incorporadas posteriormente; la nota de que solo se había consultado el README describe la investigación inicial, no el estado actual. Usar [control de precedencia](replica/CONTROL-PARIDAD-Y-SKILLS.md), [plan maestro](replica/PLAN-MAESTRO-IMPLEMENTACION.md), [contrato operativo](replica/runtime-contract.md) y [fuentes técnicas](replica/investigacion-implementacion.md). Las plantillas genéricas no autorizan recortes ni ejecución de pruebas por Codex. Los nuevos documentos no autorizan iniciar el desarrollo.

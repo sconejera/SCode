@@ -25,3 +25,7 @@ Referencias técnicas: [SQLite](https://nodejs.org/api/sqlite.html), [IPC de Ele
 - Datos: tablas workspace, provider_profile, session, turn, event, tool_call, permission_decision, checkpoint y checkpoint_file; claves foráneas, índices por sesión/revisión y por cursor; guardar relación entre llamada estructurada y resultado del proveedor. La sonda de proveedor usa los estados y pruebas de model-capabilities.md, nunca una credencial real en fixtures.
 
 Orden de dependencias: contratos y fixture offline → sesión/permisos/checkpoints → adaptadores y sonda de herramientas → skills/integraciones → clientes. El hito integrado debe probar todo el flujo, pero sus componentes se pueden implementar y auditar por separado. Ningún documento certifica un build ni una prueba.
+
+## Semántica de runtime
+
+Los estados normativos del turno son los del [contrato operativo](runtime-contract.md): queued, running, waiting_permission, completed, failed, cancelled, interrupted. El estado preparado/activo/error en arquitectura.md es descriptivo. La reanudación conserva el cursor durable y distingue efecto desconocido de error sin efecto. Ver también contratos de adaptadores en [investigación de implementación](investigacion-implementacion.md).

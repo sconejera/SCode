@@ -29,3 +29,12 @@ El ZIP de la raíz es la entrega inicial; se conserva como archivo histórico. E
 - [Orden de implementación](replica/IMPLEMENTATION-QUEUE.md)
 
 La carpeta ws/ dentro de la investigación y ambos ZIP son históricos. No se usan como matriz operativa ni los ingiere el validador.
+
+## Ruta para construir SCode
+
+- [Plan maestro de implementación](replica/PLAN-MAESTRO-IMPLEMENTACION.md)
+- [Investigación de tecnologías y protocolos](replica/investigacion-implementacion.md)
+- [Contrato operativo del motor](replica/runtime-contract.md)
+- [Precedencia de skills y control de paridad](replica/CONTROL-PARIDAD-Y-SKILLS.md)
+
+Estos documentos preparan la implementación real; no representan código ejecutable ni autorización de inicio. La matriz original permanece intacta.

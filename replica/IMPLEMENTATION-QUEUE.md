@@ -10,3 +10,7 @@ Auditoría del 4 de diciembre: la documentación y los contratos se pueden corre
 6. Paridad: Codex escribe, la Dot audita, Sebastián ejecuta y entrega evidencia. Solo entonces puede cerrarse cada requisito.
 
 Hito 1 queda listo desde la perspectiva de diseño, no autorizado para iniciar Codex. Casos del original o de una API real no ejecutados no se marcan como fallidos ni aprobados.
+
+## Concreción de hitos
+
+El [plan maestro H0–H9](PLAN-MAESTRO-IMPLEMENTACION.md) desarrolla esta cola e introduce una CLI mínima de ensayo desde el primer flujo offline para probar el núcleo real, seguida de adaptadores de proveedor y el resto de superficies. No es una reducción del alcance ni una autorización. El hito H0 comprueba compatibilidad de stack antes de depender del binario empaquetado. Usar el [contrato operativo](runtime-contract.md) y las puertas de evidencia de [control de paridad](CONTROL-PARIDAD-Y-SKILLS.md).

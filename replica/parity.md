@@ -11,3 +11,7 @@ Estados: `no`, `partial`, `yes`, `blocked`. Un `yes` exige evidencia original y 
 | ID | Fuente/observación de referencia | Prueba app | Diferencia | Veredicto |
 |---|---|---|---|---|
 | Pendiente | Solo documentación | No ejecutada | No medida | Abierto |
+
+## Control de certificación
+
+Aplicar [CONTROL-PARIDAD-Y-SKILLS.md](CONTROL-PARIDAD-Y-SKILLS.md): reportar 108 requisitos de referencia y 9 extensiones propias por separado. El script vendorizado parity.py es diagnóstico, no certificación. No sobrescribir este dictamen con su salida. Los hijos son criterios adicionales del padre; no reducen el inventario original.
