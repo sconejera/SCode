@@ -40,3 +40,33 @@ Agent Skills es el mínimo interoperable, no la totalidad de Claude Code: enumer
 No se ejecutó ningún proveedor, instalador, comando de referencia ni prueba de producto. Las fuentes son documentación, no prueba de paridad, no un inventario de versiones instaladas. No se reemplazan las 122 fuentes de Cue ni se modifica el baseline CLI. No se fija versión exacta de Electron sin comprobar Node embebido y ABI. Las sugerencias de estructura, scripts y dependencias concretas se validarán en el hito correspondiente.
 ## Decisión posterior: Bun
 Las referencias anteriores a Node SQLite y ABI Electron son antecedentes, no selección vigente del runtime. Usar [Bun SQLite](https://bun.com/docs/api/sqlite), [binarios compilados](https://bun.com/docs/bundler/executables) y validar PTY, procesos, módulos nativos, IPC con Desktop opcional y Playwright/Chromium. Consultar [especificación integral](SCODE-CLI-ESPECIFICACION.md) §10 para fuentes del ciclo Claude Code y ejes comparativos de OpenCode, Hermes Agent, Aider y Cline. No se han probado binarios ni modelos; quedan pendientes versiones, licencias y verificación comparativa detallada.
+
+## Revisión del informe final «Investigación profunda SCode CLI» (2026-12-04)
+Informe recibido en el chat, marcado completado por la interfaz; pasos internos de compatibilidad y comparación aún figuraban en progreso/pendientes. No adjunta citas, commits externos verificados, resultados de pruebas ni informe técnico exhaustivo. La afirmación del informe de haber actualizado GitHub describe cambios anteriores: la base real inspeccionada fue 01bba11f6643d81d69433a0165f6e1cd19906cbf. Esta revisión incorpora sus aportes, no acredita trabajos no observados. Su propuesta OT-SCODE-002 organiza M01 infraestructura/distribución, M02 contratos/eventos, M03 ciclo, M04 tools, M05 permisos, M06 sesiones/memoria, M07 checkpoints, M08 contexto, M09 proveedores/router, M10 multiagente, M11 skills, M12 adjuntos/browser, M13 aprendizaje, M14 integraciones. Se integran todos en INSTRUCCION-GENERAL-CODEX.md, preservando alcance y decisiones.
+ 
+| Afirmación/propuesta del informe | Decisión tras contraste |
+|---|---|
+| Bun o Node 24; comando cleo/clo | Bun obligatorio, comando scode. No cambio de runtime ni nombre. |
+| PTY POSIX y node-pty respaldo Windows | Documentación Bun 1.3.14 ya confirma ConPTY nativo. Probar Bun.Terminal primero; alternativa condicionada a evidencia. |
+| Binario Bun con SQLite y assets incrustados | Recursos estáticos posibles; estado mutable externo persistente, validar paquete en máquina limpia. |
+| Plan/Act | Modos opcionales; ciclo Claude Code observable, flexible y orientado a objetivos es obligatorio. |
+| Checkpoint antes de cada acción | Journal de efectos y snapshots de mutaciones de archivos; no universalizar rollback ni duplicar snapshots de lecturas. |
+| Browser visible o headless | Visible desde CLI obligatorio; headless adicional, no sustituto. |
+| Electron e integraciones opcionales | Desktop opcional para ejecutar CLI; no eliminar integraciones ni superficies de la matriz. |
+| MegaCave, RTK, Token Efficiency | También Ponytail FULL, conforme a AGENTS.md. No ejecutar pruebas de producto por Codex; propietario las ejecuta. |
+| Primera entrega con comandos reales | Mantener primera entrega completa según especificación, incluidas skills aprendidas, multiagentes, adjuntos y browser. |
+
+### Contraste documental independiente (fuentes primarias)
+| Fuente | Patrón documentado y aplicación original |
+|---|---|
+| [Bun 1.3.14](https://bun.com/blog/release-notes/bun-v1.3.14) y [Spawn](https://bun.com/docs/runtime/child-process) | ConPTY Windows y openpty POSIX. Validar diferencias de flags, resize, exit, cancelación y árbol de procesos. |
+| [Bun 1.4.3](https://bun.com/blog/release-notes/bun-v1.4.3) | Corrección de fuga de terminal Windows tras exit. Fijar versión estable que incluya correcciones relevantes, no asumir que versión mínima es suficiente. |
+| [SQLite](https://bun.com/docs/runtime/sqlite), [loaders](https://bun.com/docs/bundler/loaders), [compiler](https://bun.com/docs/compiler), [compatibilidad](https://bun.com/docs/compiler/compatibility) | DB integrada y recursos incrustables; persistencia mutable externa, ensayo limpio por plataforma, módulos nativos y assets explícitos. |
+| [Playwright browsers](https://playwright.dev/docs/browsers), [introducción](https://playwright.dev/docs/intro) | Modo headed y headless, distribución de navegadores diferenciada. Probar Chromium visible, usuario interviene, Bun compilado y WSL gráfico. No está demostrada compatibilidad del paquete SCode. |
+| [Claude Code: funcionamiento](https://code.claude.com/docs/en/how-claude-code-works) | Bucle modelo/herramientas, contexto, persistencia, subagentes. Implementar equivalencia observable y controlador propio de éxito con evidencia; no atribuir código interno. |
+| [OpenCode: agentes](https://opencode.ai/docs/agents), [permisos](https://opencode.ai/docs/permissions), [tools](https://opencode.ai/docs/tools/) | Perfiles de agente, herramientas y políticas. Diseñar contratos propios; no replicar reglas de autoridad incompatibles ni asumir permisos heredados. |
+| [Hermes: skills](https://hermes-agent.nousresearch.com/docs/user-guide/features/skills), [trabajar con skills](https://hermes-agent.nousresearch.com/docs/guides/work-with-skills), [catálogo](https://hermes-agent.nousresearch.com/docs/reference/skills-catalog) | Catálogo, creación/actualización por agente, precedencia y persistencia. Diseñar ciclo propio de experiencia, validación, versión y reutilización; no importar motor ni código. |
+| [Aider: mapa de repositorio](https://aider.chat/docs/repomap.html), [formatos de edición](https://aider.chat/docs/more/edit-formats.html) | Contexto conciso con símbolos/dependencias y formatos adaptables al modelo. Evaluar mapa acotado opcional y contratos de edición robustos, no copiar algoritmos ni prompts. |
+| [Cline: tareas](https://docs.cline.bot/core-workflows/task-management) | Objetivo por tarea, historial, métricas, compactación, checkpoints y reanudación. Implementar continuidad propia y Plan/Act opcional según especificación. |
+
+Fuentes públicas revisadas para esta consolidación; no se fijan commits externos ni certifican todas las versiones, licencias o mecanismos internos. No se ejecutaron Bun, Playwright, Electron, modelos ni pruebas de producto; no se inicia Codex. Verificación detallada de código/commits/licencias y compatibilidad efectiva sigue pendiente, debe aportarse evidencia en H0 y bloques pertinentes sin reducir alcance.

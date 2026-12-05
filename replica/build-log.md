@@ -17,3 +17,6 @@ El orden y los puntos de control están en [CHECKLIST.md](../CHECKLIST.md). Los 
 
 ## 2026-12-04 — Consolidación documental SCode CLI
 Decisiones del propietario: Bun, CLI-first, motor propio orientado a objetivos y ciclo equivalente a Claude Code, multimodelo, skills automáticas/experienciales, adjuntos y navegador visible. Se añaden especificación con diagramas, ampliaciones y orden general para envío posterior. Se armonizan contratos y cola sin modificar matrices ni evidencias. No se ha escrito código de producto, iniciado Codex, ejecutado pruebas ni llamado APIs de modelos. Compatibilidad Bun y verificación comparativa detallada pendientes.
+
+## 2026-12-04 — Revisión del informe final y OT-SCODE-002
+Se contrasta el informe de investigación profunda con decisiones vigentes y documentación primaria. Se integran M01–M14 en la instrucción general; se corrigen propuestas incompatibles (Bun obligatorio, scode, ConPTY nativo a validar primero, Plan/Act opcional, browser visible obligatorio, Ponytail FULL). Se precisan persistencia externa, checkpoints y pruebas multiplataforma sin cambiar F/T históricos. El informe no aportó evidencia de pruebas ni commits comparativos; quedan pendientes. Sin inicio Codex, código de producto, pruebas ni APIs de modelos.
