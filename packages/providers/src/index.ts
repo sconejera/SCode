@@ -4,7 +4,6 @@ import { chatAdapter, ollamaAdapter } from "./compatible.ts";
 import { geminiAdapter } from "./gemini.ts";
 import { evidence, ProviderError, record, validateProfile, type ProviderProfile } from "./profile.ts";
 import { responsesAdapter } from "./responses.ts";
-import { bedrockAdapter, listBedrockModels } from "./bedrock.ts";
 import { readJson, send } from "./wire.ts";
 
 export * from "./profile.ts";
@@ -18,17 +17,10 @@ export function createAdapter(input: ProviderProfile, secret?: string): ModelAda
     case "anthropic": return anthropicAdapter(profile, secret);
     case "gemini": return geminiAdapter(profile, secret);
     case "ollama": return ollamaAdapter(profile, secret);
-    case "bedrock": return bedrockAdapter(profile, secret);
   }
 }
 
 export async function listModels(input: Pick<ProviderProfile, "id" | "protocol" | "endpoint" | "credential">, secret: string | undefined, signal: AbortSignal) {
-  // Special handling for Bedrock protocol
-  if (input.protocol === "bedrock") {
-    const profile = validateProfile({ ...input, model: "placeholder", maxOutputTokens: 1, contextTokens: undefined });
-    return await listBedrockModels(profile, secret, signal);
-  }
-
   const profile = validateProfile({ ...input, model: "catalog", maxOutputTokens: 1, contextTokens: undefined });
   const models = new Map<string, { id: string; label: string }>();
   let cursor: string | undefined;

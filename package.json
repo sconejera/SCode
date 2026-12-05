@@ -2,7 +2,10 @@
   "name": "scode-workspace",
   "private": true,
   "packageManager": "bun@1.4.5",
-  "workspaces": ["apps/*", "packages/*"],
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
     "scode": "bun apps/cli/src/index.ts",
     "typecheck": "bun run --bun tsc --noEmit",
@@ -14,8 +17,6 @@
     "typescript": "5.9.3"
   },
   "dependencies": {
-    "crypto-js": "^4.2.0",
-    "@aws-sdk/client-bedrock-runtime": "^3.687.0",
-    "@aws-sdk/credential-providers": "^3.687.0"
+    "crypto-js": "^4.2.0"
   }
 }
