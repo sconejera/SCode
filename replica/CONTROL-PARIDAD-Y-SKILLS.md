@@ -5,7 +5,7 @@ Complemento de AGENTS.md. Aplica a la construcción de SCode; no modifica las se
 | Skill | Uso autorizado en SCode | Instrucciones genéricas que no se aplican al encargo |
 |---|---|---|
 | replica-recon | ampliar inventario y fuentes, crear hijos trazados | no recortar alcance, no reemplazar matriz ni quitar filas con skip |
-| replica-architect | desarrollar contratos y schema sobre stack fijado | no sustituir Node/Electron/SQLite por su plantilla web/servicios |
+| replica-architect | desarrollar contratos y schema sobre stack fijado | no sustituir Bun/SQLite y Desktop opcional por su plantilla web/servicios |
 | replica-design | tokens y componentes propios, estados y accesibilidad | no imponer Tailwind, Storybook u otra tecnología sin aprobación |
 | replica-build | implementar solo bloque autorizado y preparar pruebas | no marcar yes por haber escrito código; no ejecutar pruebas de producto; fixtures solo de ensayo, no producto simulado |
 | replica-test | preparar pruebas y comandos para Sebastián | no instalar herramientas, ejecutar test ni conducir pruebas del producto por cuenta propia |
@@ -24,3 +24,4 @@ Paridad.md sigue siendo dictamen humano con evidencia. Antes de implementar un b
 
 ## Evidencia mínima por entrega
 commit/diff, hito e IDs F/T/hijos, archivos, decisiones y desvíos autorizados, comandos para usuario, fixtures, observación esperada, logs reales cuando existan, estado de auditoría y bloqueos. Registro de resultados del original y réplica separado. Se conserva el historial; no reescribir resultados previos como si hubieran sucedido.
+Las [ampliaciones A-01…A-12](AMPLIACIONES-SCODE-CLI.md) se verifican por separado y se trazan a F/T cuando corresponda; no alteran los denominadores históricos. La biblioteca de skills del producto y su aprendizaje experiencial son distintos de las skills de desarrollo de Codex.

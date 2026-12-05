@@ -4,15 +4,15 @@ Decisión de arquitectura para implementación, no inventario de dependencias ya
 
 | Capa | Elección |
 |---|---|
-| Núcleo | TypeScript estricto sobre Node.js 24 LTS; módulos de dominio sin Electron, proveedor ni transporte como dependencia |
-| CLI | Comandos Node; salida humana y NDJSON versionado, stderr para diagnóstico |
-| Escritorio Windows | Electron; proceso principal con servicios, renderer sin acceso directo a Node, preload con API IPC tipada y mínima |
-| Terminal | xterm.js para renderizado y node-pty como adaptador; PowerShell en Windows y shell compatible en Linux/WSL |
-| Datos | SQLite mediante node:sqlite, archivo por perfil; transacciones, WAL y migraciones numeradas |
+| Núcleo | TypeScript estricto sobre Bun; módulos de dominio sin Electron, proveedor ni transporte como dependencia |
+| CLI | Comandos Bun y binario compilado; salida humana y NDJSON versionado, stderr para diagnóstico |
+| Escritorio Windows | Electron opcional como cliente de proceso Bun; renderer sin acceso directo a Node, preload con API IPC tipada y mínima |
+| Terminal | xterm.js para renderizado Desktop y node-pty u otro adaptador PTY compatible con Bun por validar; PowerShell en Windows y shell compatible en Linux/WSL |
+| Datos | SQLite mediante bun:sqlite, archivo por perfil; transacciones, WAL y migraciones numeradas |
 | Secretos | Referencias opacas, almacén de credenciales del SO; nunca en eventos, argumentos registrados ni base de datos |
-| Empaquetado | electron-builder/NSIS para Windows x64; fijar dependencias y publicar checksums en la etapa de distribución |
+| Empaquetado | bun build --compile para CLI; electron-builder/NSIS como propuesta para Desktop Windows x64; fijar dependencias y publicar checksums en la etapa de distribución |
 
-Referencias técnicas: [SQLite](https://nodejs.org/api/sqlite.html), [IPC de Electron](https://www.electronjs.org/docs/latest/tutorial/ipc), [node-pty](https://github.com/microsoft/node-pty). Verificar resolución de SQLite y ABI de PTY con el Node integrado en la versión de Electron elegida antes de congelar el instalador; un fallo queda como bloqueo, no justifica sustituir el núcleo.
+Referencias técnicas: [SQLite Bun](https://bun.com/docs/api/sqlite), [IPC de Electron](https://www.electronjs.org/docs/latest/tutorial/ipc), [node-pty](https://github.com/microsoft/node-pty). Verificar bun:sqlite, PTY y módulos nativos en Bun y binario compilado; Electron opcional conecta al proceso Bun, no aloja el motor. Un fallo queda como bloqueo, no justifica sustituir Bun.
 
 ## Interfaces y persistencia
 
@@ -29,3 +29,6 @@ Orden de dependencias: contratos y fixture offline → sesión/permisos/checkpoi
 ## Semántica de runtime
 
 Los estados normativos del turno son los del [contrato operativo](runtime-contract.md): queued, running, waiting_permission, completed, failed, cancelled, interrupted. El estado preparado/activo/error en arquitectura.md es descriptivo. La reanudación conserva el cursor durable y distingue efecto desconocido de error sin efecto. Ver también contratos de adaptadores en [investigación de implementación](investigacion-implementacion.md).
+
+## Extensiones vigentes
+Aplicar [especificación integral](SCODE-CLI-ESPECIFICACION.md) para ciclo de objetivos, ModelRouter, SkillRegistry/ExperienceEngine, AttachmentService, BrowserService y clientes independientes. Interfaces son responsabilidades, no obligación de crear paquetes vacíos. Persistir objetivo, criterios, evidencia, resultado de objetivo, capacidades por modalidad, adjuntos, procedencia/versiones de skills y eventos de browser; permisos y secretos según contratos existentes. No confundir TurnState con resultado de objetivo.

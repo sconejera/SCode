@@ -1,12 +1,12 @@
 # Orden de trabajo para el implementador
 
-**Antes de empezar:** cumplir [AGENTS.md](AGENTS.md). La autorización de inicio todavía no se ha dado.
+**Antes de empezar:** cumplir [AGENTS.md](AGENTS.md). La autorización de inicio todavía no se ha dado. La [especificación integral vigente](replica/SCODE-CLI-ESPECIFICACION.md), [ampliaciones](replica/AMPLIACIONES-SCODE-CLI.md) y [orden general para Codex](INSTRUCCION-GENERAL-CODEX.md) concretan el objetivo, ciclo, Bun y alcance; prevalecen sobre propuestas anteriores incompatibles.
 
 Construye una app de desarrollo con **paridad funcional total y comprobable de Claude Code**. Usa motor de agente propio y APIs públicas que acepte el usuario con sus credenciales. No uses Claude Code, OpenCode ni otro agente como motor o dependencia de runtime. No recortes alcance ni declares paridad por parecido visual.
 
 1. Sigue `replica-recon` primero. Completa `replica/recon.md`, `replica/features.csv` y `replica/test-cases.csv`. Fija la versión por superficie a partir de la evidencia. Sebastián ejecuta los ensayos de caja negra con repositorios de muestra. Nada de descompilación ni endpoints privados. Mantén abiertas todas las funciones no observadas o bloqueadas.
 2. Sigue `replica-architect` y `replica-design`. Aterriza la arquitectura propia después del reconocimiento. Define flujos, estados, errores y criterios exactos antes de implementar. Usa el mismo núcleo para todas las superficies.
-3. Sigue `replica-build`: implementa un flujo vertical real primero y luego todas las filas. Una fase incompleta no es una entrega final. Usa marcas y recursos propios. Soporta credenciales y capacidades por proveedor, sin fallback silencioso.
+3. Sigue `replica-build`: implementa bloques internos de un flujo real y luego todas las filas. La primera entrega funcional integrada no puede ser offline, reducida ni una maqueta; aplicar la especificación integral. Usa marcas y recursos propios. Soporta credenciales y capacidades por proveedor, sin fallback silencioso.
 4. Prepara los casos con replica-test sin ejecutarlos y entrega los cambios a la Dot. La Dot aplica la revisión independiente y consolida replica-diff con los resultados de pruebas aportados por Sebastián en replica/parity.md. No apruebes filas parciales, omitidas, inaccesibles o no verificadas.
 5. No abras Codex, no envíes tareas a terceros, no llames APIs de modelos de pago ni actives servicios externos sin autorización específica. No publiques, despliegues ni sobrescribas trabajos existentes por defecto.
 

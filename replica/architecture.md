@@ -32,3 +32,6 @@ El registro de skills y la detección de herramientas implementan, respectivamen
 ## Decisión técnica y orquestación
 
 La elección de stack y el contrato de datos/IPC están en [technical-contracts.md](technical-contracts.md). La especificación de delegación, concurrencia y recuperación está en [multiagent-contract.md](multiagent-contract.md). Estos documentos sustituyen cualquier lectura de decisiones técnicas como pendientes de una elección de Codex; la compatibilidad del empaquetado aún debe comprobarse.
+
+## Arquitectura vigente CLI-first
+Ver [especificación integral y diagramas](SCODE-CLI-ESPECIFICACION.md). Bun ejecuta el núcleo; CLI independiente, Desktop opcional cliente del mismo motor. El ciclo orientado a objetivos, router multimodal, aprendizaje experiencial, skills automáticas y navegador visible amplían los contratos anteriores. No dependen de un motor externo.

@@ -38,3 +38,5 @@ Agent Skills es el mínimo interoperable, no la totalidad de Claude Code: enumer
 
 ## Límites
 No se ejecutó ningún proveedor, instalador, comando de referencia ni prueba de producto. Las fuentes son documentación, no prueba de paridad, no un inventario de versiones instaladas. No se reemplazan las 122 fuentes de Cue ni se modifica el baseline CLI. No se fija versión exacta de Electron sin comprobar Node embebido y ABI. Las sugerencias de estructura, scripts y dependencias concretas se validarán en el hito correspondiente.
+## Decisión posterior: Bun
+Las referencias anteriores a Node SQLite y ABI Electron son antecedentes, no selección vigente del runtime. Usar [Bun SQLite](https://bun.com/docs/api/sqlite), [binarios compilados](https://bun.com/docs/bundler/executables) y validar PTY, procesos, módulos nativos, IPC con Desktop opcional y Playwright/Chromium. Consultar [especificación integral](SCODE-CLI-ESPECIFICACION.md) §10 para fuentes del ciclo Claude Code y ejes comparativos de OpenCode, Hermes Agent, Aider y Cline. No se han probado binarios ni modelos; quedan pendientes versiones, licencias y verificación comparativa detallada.

@@ -23,3 +23,6 @@ Orden: implementación de Codex → auditoría independiente de la Dot → prueb
 ## 3. Precedencia de las skills de desarrollo y contratos
 
 Aplicar [CONTROL-PARIDAD-Y-SKILLS.md](replica/CONTROL-PARIDAD-Y-SKILLS.md) antes de invocar una skill vendorizada. Sus plantillas son auxiliares; prevalecen las decisiones del usuario y las reglas específicas de SCode. No usar parity.py como certificador ni reducir alcance. El [plan maestro](replica/PLAN-MAESTRO-IMPLEMENTACION.md) y el [contrato operativo](replica/runtime-contract.md) concretan los hitos sin cambiar autorización, responsabilidades ni matriz histórica.
+
+## 4. Decisiones vigentes de producto
+Leer [especificación integral SCode CLI](replica/SCODE-CLI-ESPECIFICACION.md), [ampliaciones](replica/AMPLIACIONES-SCODE-CLI.md) y [orden general](INSTRUCCION-GENERAL-CODEX.md). Bun es runtime principal; CLI independiente; motor orientado a objetivos con ciclo equivalente a Claude Code, multimodelo, skills experienciales, adjuntos y navegador visible. Estas decisiones prevalecen sobre propuestas técnicas anteriores; no cambian las reglas de autorización ni responsabilidades. La orden general queda preparada, no enviada.

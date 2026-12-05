@@ -9,3 +9,6 @@
 5. **Prueba de no regresión:** un mismo endpoint, dos modelos con capacidades distintas; comprobar lista disponible y lista ausente, anuncio que contradice el resultado, una llamada completa exitosa, herramienta rechazada explícitamente, tres errores transitorios y un error de acceso sin falsos negativos. Confirmar aislamiento de credenciales y ausencia de datos del proyecto en pruebas de capacidad.
 
 Referencias de contratos: [Anthropic Tool Use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview) y [Gemini Function Calling](https://ai.google.dev/gemini-api/docs/function-calling). No presuponer que dos protocolos usan los mismos eventos ni copiar esos formatos como contrato interno.
+
+## Router multimodal
+Aplicar [especificación integral](SCODE-CLI-ESPECIFICACION.md) §5. Registrar imagen/audio/video/documentos, formatos y límites por perfil; descubrir y seleccionar automáticamente modelos compatibles autorizados para adjuntos y subagentes, mostrar selección, respetar privacidad y presupuesto. No confundir capacidad declarada con observada ni derivar a proveedor no autorizado. A-04/A-07 pendientes.

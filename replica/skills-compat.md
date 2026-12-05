@@ -9,3 +9,6 @@ Una skill que funciona en la línea base debe poder cargarse y ejecutarse **sin 
 - **Dependencias:** distinguir formato soportado de una falta de intérprete, permisos, cuenta, servidor MCP, recurso o modelo. Informar el requisito exacto y no simular resultados ni marcar paridad. Inventariar por separado fuentes alojadas por Anthropic: equivalentes propios comprobados o brecha abierta; una API key no reemplaza la cuenta ni un servicio exclusivo.
 
 **Aceptación:** Sebastián compara fixtures aisladas con el original para cada campo, regla y dependencia, y prueba skills representativas de varios autores sin modificarlas. Incluir texto, recursos, scripts benignos, conflictos, llamadas a herramientas y ejecución en subagente. Cualquier variante válida de la línea base no cubierta sigue como brecha; no declarar «cualquier skill» por aprobar solo la muestra.
+
+## Skills propias y aprendizaje
+Además de compatibilidad original, aplicar [especificación integral](SCODE-CLI-ESPECIFICACION.md) §6: catálogo de fábrica, guía, selección automática dinámica, aprendizaje de experiencia, creación/mejora de SKILL.md, evidencia, validación, versionado, rollback, scopes y control de permisos. A-05/A-06 pendientes. No modificar skills originales ni confundirlas con skills de construcción.

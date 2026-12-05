@@ -14,3 +14,6 @@ Primera entrada: paquete documental preparado. Aplicación no iniciada. Sin camb
 ## Orden de trabajo actualizado
 
 El orden y los puntos de control están en [CHECKLIST.md](../CHECKLIST.md). Los requisitos desglosados de skills y detección por modelo son obligatorios antes del cierre. RTK 1.3.0 y la configuración global del hook Bash se verificaron en Windows sin iniciar Codex; ver fase 0 del checklist.
+
+## 2026-12-04 — Consolidación documental SCode CLI
+Decisiones del propietario: Bun, CLI-first, motor propio orientado a objetivos y ciclo equivalente a Claude Code, multimodelo, skills automáticas/experienciales, adjuntos y navegador visible. Se añaden especificación con diagramas, ampliaciones y orden general para envío posterior. Se armonizan contratos y cola sin modificar matrices ni evidencias. No se ha escrito código de producto, iniciado Codex, ejecutado pruebas ni llamado APIs de modelos. Compatibilidad Bun y verificación comparativa detallada pendientes.

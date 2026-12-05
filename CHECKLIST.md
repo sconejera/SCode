@@ -38,3 +38,9 @@
 - [ ] Todas las funciones de referencia de la línea base tienen evidencia comparativa; no quedan filas parciales, bloqueadas, sin prueba ni retiradas del denominador.
 - [ ] Se validan por separado las extensiones multimodelo. La calidad del texto generado no sustituye la prueba de herramientas, estado y efectos.
 - [ ] Documentar instrucciones de uso y resultados confirmados. No publicar ni desplegar sin autorización.
+
+## 7. Decisiones y ampliaciones SCode CLI
+- [x] Documentar Bun, CLI-first, ciclo equivalente a Claude Code y arquitectura adaptada en [especificación integral](replica/SCODE-CLI-ESPECIFICACION.md).
+- [ ] Validar Bun/SQLite/PTY/paquete por plataforma y cliente Desktop opcional.
+- [ ] Preparar y comprobar A-01…A-12: objetivos, router, skills automáticas/experienciales, adjuntos, navegador visible, multiagente y primera entrega real integrada.
+- [ ] Mantener F/T históricos, completar todas las superficies y evidencia. Orden general preparada, no enviada; autorización pendiente.

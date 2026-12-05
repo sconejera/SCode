@@ -5,9 +5,9 @@ Fecha: 2026-12-04. Base auditada: 1424560bd5755c0d90e1f099871d66f91f158ca4. Espe
 Un usuario instala SCode, abre un repositorio local, selecciona proveedor/endpoint/modelo, conversa, solicita un cambio, ve las operaciones reales, resuelve permisos, revisa el diff, usa terminal y Git, delega tareas a agentes y recupera la sesión tras cerrar/reabrir. Puede emplear skills originales sin modificarlas cuando las dependencias estén disponibles. CLI y escritorio comparten el mismo núcleo. Las demás superficies tienen sus hitos propios y permanecen en el alcance.
 
 ## Estructura propuesta (no creada aún)
-Monorepo con Node 24 y TypeScript estricto; un solo gestor y lockfile (pnpm propuesto, pendiente de aprobación si se cambia el entorno existente). Sin dependencias de Claude Code, OpenCode, Hermes, Agent SDK ni otro motor de agentes. Se permiten SDK de transporte oficiales y librerías ordinarias, no un loop agentivo de terceros.
+Monorepo con Bun y TypeScript estricto; workspaces y lockfile de Bun. CLI autónoma; Desktop opcional como cliente del proceso Bun. Sin dependencias de Claude Code, OpenCode, Hermes, Agent SDK ni otro motor de agentes. Se permiten SDK de transporte oficiales y librerías ordinarias, no un loop agentivo de terceros.
 - apps/cli: entrada interactiva y headless, JSON/NDJSON, señales y códigos de salida.
-- apps/desktop: Electron main, preload tipado y renderer; ninguna lógica de autoridad en renderer.
+- apps/desktop: Electron main, preload tipado y renderer como cliente opcional del proceso Bun; ninguna lógica de autoridad en renderer.
 - packages/contracts: tipos y esquemas JSON versionados, errores, eventos.
 - packages/core: turn loop, context builder, session/checkpoint services, scheduler, router y agents.
 - packages/providers: adaptadores por protocolo; catálogo, sondas, métricas y cancelación.
@@ -26,7 +26,7 @@ CLI y GUI -> servicios tipados -> núcleo -> policy engine -> executor/adaptador
 ## Hitos y puertas
 | Hito | Entregable demostrable | Requisitos guía | Puerta |
 |---|---|---|---|
-| H0 | Recon y pruebas de compatibilidad del stack en Windows/WSL, Node/Electron/SQLite/PTY, versiones y lockfile reproducible | F001–F004, F016, F023, F096 | CLI inicia, DB abre/reabre, PTY ejecuta y termina un comando benigno, paquete arranca en equipo de ensayo; sin llamadas de pago |
+| H0 | Recon y pruebas de compatibilidad del stack en Windows/WSL, Bun/SQLite/PTY y cliente Electron opcional, versiones y lockfile reproducible | F001–F004, F016, F023, F096 | CLI inicia, DB abre/reabre, PTY ejecuta y termina un comando benigno, paquete arranca en equipo de ensayo; sin llamadas de pago |
 | H1 | Núcleo offline real: sesión, turn loop, adaptador determinista de prueba, herramientas read/search/edit, permisos y journal; CLI mínima para probarlo | F006–F010, F026–F031, F041–F042 | fixture: cambio de archivo, denegación sin efecto, diff, reinicio y restore independiente; solo cuenta como prueba de núcleo, no proveedor real |
 | H2 | Adaptadores reales y perfiles: comenzar por un protocolo compatible elegido por usuario y uno local; incorporar los demás por contrato | F036–F038, F091–F095, F098–F099, F111–F117 | catálogo o ID manual, tool call estructurada + resultado + continuación con perfil autorizado; 403 no prueba ausencia; sin fallback |
 | H3 | Terminal real, Git, búsqueda web pública y ejecución de herramientas con política; contexto y compactación | F007–F013, F032–F035, F039–F044 | cancelación de árbol de procesos, rutas con Unicode, conflictos, reanudación, permisos efectivos, límites de snapshot |
@@ -37,10 +37,10 @@ CLI y GUI -> servicios tipados -> núcleo -> policy engine -> executor/adaptador
 | H8 | Web, móvil, remoto, coordinación, rutinas, servicios alojados equivalentes propios | F070–F078, F086–F090 y brechas anteriores | identidad y revocación, sincronización, pérdida de conexión, permisos, despliegue propio aprobado y verificado |
 | H9 | Instalador, actualización, desinstalación, regresiones y certificación final | todos F001–F117 | 108/108 de referencia y 9/9 propias por separado; todas las variantes y casos hijos exigibles comprobados; no declarar completo mientras falte evidencia |
 
-Los rangos son guías de asignación, no cobertura certificada ni exhaustiva por hito. La matriz original es el inventario vigente. El primer hito offline se ejecuta sin proveedor real; debe quedar conectado en H2, no convertirse en una maqueta. Cada hito admite entregas pequeñas con diff/commit, F/T afectados, comandos de prueba, evidencia y bloqueos. No saltar las responsabilidades de AGENTS.md. Las pruebas se preparan por Codex; la Dot audita estáticamente; Sebastián ejecuta y aporta evidencia. El inicio, uso de cuota, credenciales y servicios externos siguen las autorizaciones vigentes.
+Los rangos son guías de asignación, no cobertura certificada ni exhaustiva por hito. La matriz original es el inventario vigente. H1 offline es exclusivamente un bloque interno de desarrollo/prueba, nunca primera entrega de producto. H2 conecta proveedores reales. Integrar H0–H7 en lo necesario para la primera entrega funcional definida en SCODE-CLI-ESPECIFICACION.md §9; no postergar skills aprendidas, adjuntos, browser visible ni multiagentes a una entrega reducida. Cada hito admite entregas pequeñas con diff/commit, F/T afectados, comandos de prueba, evidencia y bloqueos. No saltar las responsabilidades de AGENTS.md. Las pruebas se preparan por Codex; la Dot audita estáticamente; Sebastián ejecuta y aporta evidencia. El inicio, uso de cuota, credenciales y servicios externos siguen las autorizaciones vigentes.
 
 ## Riesgos verificables antes de construir en grande
-1. ABI Electron/node-pty y disponibilidad node:sqlite: fijar versiones que arranquen en binario empaquetado, no solo dev. Evaluar rebuild y runtime embebido.
+1. Compatibilidad Bun/node-pty, bun:sqlite, binario compilado y cliente Electron opcional: fijar versiones verificadas en paquete real, no solo dev. Evaluar módulos nativos, recursos externos e IPC; no cambiar Bun sin aprobación.
 2. Credenciales: port de almacenamiento seguro compartido; en Electron safeStorage asíncrono cuando corresponda, no confundir cifrado con gestor de credenciales ni usar un backend Linux de texto plano como si fuera seguro. CLI/headless debe tener estrategia de SO equivalente o informar limitación.
 3. Windows/WSL: host de ejecución explícito, rutas y procesos del mismo host. No trasladar una ruta Windows a Linux por intuición. Job Objects permiten gestionar grupos de procesos pero no son sandbox de archivos/red. Probar terminación de descendientes.
 4. Tool calling: contrato por modelo/protocolo; nunca inferir herramientas por nombre o respuesta textual.
@@ -50,3 +50,5 @@ Los rangos son guías de asignación, no cobertura certificada ni exhaustiva por
 
 ## Fuentes de implementación
 Documentación pública consultada 2026-12-04; no sustituye las fuentes de la línea base ni demuestra funcionalidad del producto. Ver [investigación técnica](investigacion-implementacion.md) y [contrato operativo del motor](runtime-contract.md).
+## Actualización de alcance y dependencias
+Aplicar [especificación integral](SCODE-CLI-ESPECIFICACION.md) y [A-01…A-12](AMPLIACIONES-SCODE-CLI.md). H0 valida Bun y empaquetado; H1–H3 construyen ciclo orientado a objetivo, proveedores reales y herramientas; H4–H5 incorporan multiagente, skills automáticas/experienciales, router multimodal y adjuntos; H3/H6/H7 integran browser visible desde CLI, clientes e integraciones. H6 no es prerrequisito de GUI para ejecutar CLI. Primera entrega integrada según §9; H8/H9 y todas las variantes siguen obligatorias. Los bloques internos no equivalen a entregas reducidas. Pruebas y paridad pendientes.
