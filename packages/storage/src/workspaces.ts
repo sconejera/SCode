@@ -21,9 +21,60 @@ const migrations = [
      root TEXT NOT NULL UNIQUE,
      created_at TEXT NOT NULL
    ) STRICT`,
+  `CREATE TABLE session (
+     id TEXT PRIMARY KEY NOT NULL,
+     workspace_id TEXT NOT NULL REFERENCES workspace(id),
+     parent_id TEXT REFERENCES session(id),
+     title TEXT NOT NULL,
+     created_at TEXT NOT NULL,
+     profile_id TEXT,
+     goal TEXT,
+     cursor INTEGER NOT NULL DEFAULT 0
+   ) STRICT;
+   CREATE INDEX session_workspace ON session(workspace_id, created_at);
+   CREATE TABLE turn (
+     id TEXT PRIMARY KEY NOT NULL,
+     session_id TEXT NOT NULL REFERENCES session(id) ON DELETE CASCADE,
+     state TEXT NOT NULL,
+     lease_until INTEGER NOT NULL,
+     revision INTEGER NOT NULL DEFAULT 0,
+     outcome TEXT
+   ) STRICT;
+   CREATE UNIQUE INDEX active_turn ON turn(session_id)
+     WHERE state IN ('queued', 'running', 'waiting_permission');
+   CREATE TABLE event (
+     session_id TEXT NOT NULL REFERENCES session(id) ON DELETE CASCADE,
+     sequence INTEGER NOT NULL,
+     value TEXT NOT NULL,
+     PRIMARY KEY(session_id, sequence)
+   ) STRICT;
+   CREATE TABLE message (
+     sequence INTEGER PRIMARY KEY,
+     session_id TEXT NOT NULL REFERENCES session(id) ON DELETE CASCADE,
+     turn_id TEXT REFERENCES turn(id) ON DELETE SET NULL,
+     value TEXT NOT NULL
+   ) STRICT;
+   CREATE INDEX message_session ON message(session_id, sequence);
+   CREATE TABLE tool_effect (
+     id TEXT PRIMARY KEY NOT NULL,
+     turn_id TEXT NOT NULL REFERENCES turn(id) ON DELETE CASCADE,
+     provider_call_id TEXT NOT NULL,
+     name TEXT NOT NULL,
+     input_digest TEXT NOT NULL,
+     effect TEXT NOT NULL,
+     state TEXT NOT NULL,
+     result TEXT
+   ) STRICT;
+   CREATE INDEX tool_effect_turn ON tool_effect(turn_id);
+   CREATE TABLE checkpoint_entry (
+     sequence INTEGER PRIMARY KEY,
+     effect_id TEXT NOT NULL REFERENCES tool_effect(id) ON DELETE CASCADE,
+     value TEXT NOT NULL
+   ) STRICT;
+   CREATE INDEX checkpoint_effect ON checkpoint_entry(effect_id);`,
 ];
 
-export function openWorkspaceStore(directory: string): WorkspaceStore {
+export function openState(directory: string): WorkspaceStore & { db: Database } {
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const path = join(realpathSync.native(directory), "state.sqlite");
   try {
@@ -79,6 +130,7 @@ export function openWorkspaceStore(directory: string): WorkspaceStore {
     });
 
     return {
+      db,
       register(path) {
         const root = realpathSync.native(path);
         if (!statSync(root).isDirectory()) throw new Error("El workspace debe ser un directorio.");
@@ -96,4 +148,8 @@ export function openWorkspaceStore(directory: string): WorkspaceStore {
     db.close();
     throw error;
   }
+}
+
+export function openWorkspaceStore(directory: string): WorkspaceStore {
+  return openState(directory);
 }

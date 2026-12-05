@@ -72,3 +72,9 @@ Trazabilidad: F009/T009, F016/T016, F023.4/T023, F096/T096, A-03, RC-05 y RC-15.
 Preparación comprobada por Codex: `bun run typecheck` y `bun run build:cli` correctos en Windows x64. SHA-256 de `dist/scode.exe`: `E4264A53BE73F0C0E01FC7B8BE8E50C652A78FCD5AF5C40F4D3AC04442FE2CAE`. Pruebas del producto pendientes de Sebastián.
 
 **Puerta:** La Dot debe auditar este diff antes de que Sebastián ejecute `bun run test:h0`, `bun run build:cli` y `bun tests/acceptance/h0-package.ts dist/scode.exe` en Windows. Usar `dist/scode` en WSL, Linux y macOS. Registrar los campos de resultado y el caso de descendientes por plataforma. H0 permanece abierto.
+
+## 2026-12-05 — H1: contratos y núcleo durable
+
+Sebastián autorizó la ejecución continua de H0–H9. La implementación de los bloques siguientes no espera aprobaciones intermedias. La Dot audita la implementación integral y Sebastián ejecuta las pruebas después de la auditoría.
+
+Se agregó el diario SQLite v2 y el ciclo agéntico propio. Los turnos usan concesiones renovables, exclusión por sesión y revisiones. Se registran las propuestas antes del permiso, la intención antes de ejecutar y el resultado correlacionado. La recuperación conserva los efectos desconocidos y bloquea la reanudación hasta su conciliación. Cierre mediante evidencia, límites y compactación por grupos de mensajes. Pruebas preparadas con adaptador sintético en `tests/engine.test.ts` para F006/T006, F026–F034/T026–T034, F041/T041, A-01, A-02, A-10 y RC-01/02/04/06/12/14. Ejecutar `bun test tests/engine.test.ts` después de la auditoría.
