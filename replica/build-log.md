@@ -55,3 +55,20 @@ En Windows, usar `dist/scode.exe` en el último comando. Compilar para cada host
 En un equipo limpio de cada plataforma, copiar solo `scode` o `scode.exe` a un directorio en `PATH`, situarse en un directorio de ensayo sin el código fuente y verificar `scode --version`. Ejecutar dos veces `scode workspace open . --data-dir ./estado-h0 --format json` y comprobar el mismo `id`. Ejecutar `scode doctor --terminal --data-dir ./estado-h0 --format ndjson` y conservar `healthy: true`, `standalone: true`, WAL, claves foráneas activas y el resultado PTY. Registrar requisitos del SO y la configuración del equipo. En la referencia CLI v2.1.337, registrar `claude --version`, ayuda, argumentos y terminal conforme a T001/T002/T004/T009/T016/T023/T096. `doctor`, el esquema local y el diagnóstico del binario se comparan con sus contratos propios. Los casos de autenticación de F003/T003 quedan en el bloque de perfiles.
 
 **Puerta:** auditoría independiente y ejecución por plataforma pendientes. Aún se debe comprobar el alcance real de la terminación de procesos en Windows y POSIX, la compilación/ejecución en equipos limpios y la compatibilidad con el futuro cliente Desktop. Este bloque incorpora infraestructura de M01 y una salida diagnóstica versionada de M02. H1–H9 y la entrega integrada permanecen abiertos.
+
+## 2026-12-05 — OT-SCODE-002 H0: corrección de hallazgos de `e1fec28`
+
+Sebastián autorizó corregir los cuatro hallazgos de la auditoría independiente. Se verificó RTK 1.3.0 en PowerShell y se trabajó con MegaCave, Ponytail FULL y Token Efficiency. Bun permanece fijado en 1.4.5. El diff no incorpora dependencias ni cambios en las matrices.
+
+| Hallazgo | Corrección y criterio preparado |
+|---|---|
+| H0-001 | Un supervisor común acota la confirmación de salida a 750 ms desde la solicitud de terminación. Si no recibe confirmación devuelve `exitCode: null` y `termination: "failed"`, cancela las lecturas y libera referencias del bucle. El drenaje tras salida tiene un margen de hasta 750 ms sujeto al timeout de la operación. |
+| H0-002 | En POSIX se solicita la terminación del grupo aunque su líder haya salido. En Windows un lanzador Bun se asigna a un Job Object privado con `KILL_ON_JOB_CLOSE` mediante `bun:ffi` antes de iniciar el programa. El trabajo se cierra también al salir el lanzador tras la salida temprana del programa. Si falla la configuración del Job Object, el programa no se inicia. |
+| H0-003 | `doctor --terminal` requiere código `0`, marcador, `outputDrained: true` y ausencia de interrupción. La salida humana distingue marcador y fin del flujo. La aceptación del binario comprueba el drenaje real. |
+| H0-004 | Casos preparados para rechazo de terminación o falta de confirmación, cancelación tras observar la salida del líder, huérfanos con y sin pipes retenidos, y cierre de salida incompleto aun con código `0` y marcador. |
+
+Trazabilidad: F009/T009, F016/T016, F023.4/T023, F096/T096, A-03, RC-05 y RC-15. En POSIX el grupo cubre a los descendientes que permanecen en él. La asignación a Job Objects anidados y el comportamiento de `bun:ffi` y ConPTY en el binario Windows requieren evidencia de ejecución. [Bun Spawn](https://bun.com/docs/runtime/child-process), [Bun FFI](https://bun.com/docs/runtime/ffi), [Job Objects](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects)
+
+Preparación comprobada por Codex: `bun run typecheck` y `bun run build:cli` correctos en Windows x64. SHA-256 de `dist/scode.exe`: `E4264A53BE73F0C0E01FC7B8BE8E50C652A78FCD5AF5C40F4D3AC04442FE2CAE`. Pruebas del producto pendientes de Sebastián.
+
+**Puerta:** La Dot debe auditar este diff antes de que Sebastián ejecute `bun run test:h0`, `bun run build:cli` y `bun tests/acceptance/h0-package.ts dist/scode.exe` en Windows. Usar `dist/scode` en WSL, Linux y macOS. Registrar los campos de resultado y el caso de descendientes por plataforma. H0 permanece abierto.

@@ -3,7 +3,8 @@ import { Database } from "bun:sqlite";
 import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runPiped, startTerminal } from "../packages/platform/src/process.ts";
+import { supervise } from "../packages/platform/src/process-lifecycle.ts";
+import { runPiped, startTerminal, terminalProbeHealthy } from "../packages/platform/src/process.ts";
 import { openWorkspaceStore, type Workspace } from "../packages/storage/src/workspaces.ts";
 
 const temporary: string[] = [];
@@ -79,7 +80,7 @@ test("H0-PIPE: stdin Unicode, stdout, stderr y código se mantienen separados", 
     argv: [process.execPath, fixture, "pipe"], cwd: temp(), timeoutMs: 5000,
     maxOutputBytes: 4096, stdin: "entrada ñ",
   });
-  expect(result).toMatchObject({ exitCode: 7, stopReason: null, termination: "none" });
+  expect(result).toMatchObject({ exitCode: 7, stopReason: null, termination: "none", outputDrained: true });
   expect(result.stdout.trim()).toBe("stdout entrada ñ");
   expect(result.stderr.trim()).toBe("stderr á");
 });
@@ -121,6 +122,86 @@ test("H0-TREE / RC-05: cancelar la PTY detiene un descendiente ordinario", async
   }
 }, 12000);
 
+test("H0-001: acota la espera si falla la terminación y no se confirma la salida", async () => {
+  const started = performance.now();
+  let unreferenced = false;
+  const lifecycle = supervise({
+    exited: Promise.withResolvers<number>().promise,
+    signalCode: null,
+    unref() { unreferenced = true; },
+  }, { timeoutMs: 25 }, () => { throw new Error("Terminación rechazada"); });
+
+  expect(await lifecycle.finish(Promise.withResolvers<boolean>().promise)).toEqual({
+    exitCode: null, signal: null, stopReason: "timeout", termination: "failed", outputDrained: false,
+  });
+  expect(unreferenced).toBe(true);
+  expect(performance.now() - started).toBeLessThan(2500);
+}, 4000);
+
+test("H0-001: informa salida desconocida aunque se haya aceptado la orden de terminación", async () => {
+  const signal = new AbortController();
+  const lifecycle = supervise({
+    exited: Promise.withResolvers<number>().promise, signalCode: null, unref() {},
+  }, { timeoutMs: 30000, signal: signal.signal }, () => "tree_requested");
+
+  signal.abort();
+  expect(await lifecycle.finish(Promise.resolve(true))).toMatchObject({
+    exitCode: null, stopReason: "aborted", termination: "failed", outputDrained: false,
+  });
+}, 4000);
+
+test("H0-002: el descendiente no sobrevive al final del padre aunque no retenga pipes", async () => {
+  const cwd = temp();
+  const marker = join(cwd, "orphan-survived.txt");
+  const result = await runPiped({
+    argv: [process.execPath, fixture, "orphan", marker], cwd, timeoutMs: 6000, maxOutputBytes: 4096,
+  });
+  expect(result).toMatchObject({ exitCode: 0, stopReason: null, outputDrained: true });
+  expect(result.stdout).toMatch(/child:\d+/);
+  await Bun.sleep(3700);
+  expect(await Bun.file(marker).exists()).toBe(false);
+}, 11000);
+
+test("H0-002: cancelar después de observar la salida del padre todavía solicita terminar el grupo", async () => {
+  const signal = new AbortController();
+  const root = Promise.withResolvers<number>();
+  const terminationRequests: boolean[] = [];
+  const lifecycle = supervise({ exited: root.promise, signalCode: null, unref() {} },
+    { timeoutMs: 30000, signal: signal.signal }, (rootExited) => {
+      terminationRequests.push(rootExited);
+      return "tree_requested";
+    });
+  const finished = lifecycle.finish(Promise.withResolvers<boolean>().promise);
+
+  root.resolve(0);
+  await root.promise;
+  signal.abort();
+  expect(await finished).toMatchObject({ exitCode: 0, stopReason: "aborted", termination: "tree_requested" });
+  expect(terminationRequests).toEqual([true]);
+}, 4000);
+
+test.skipIf(process.platform === "win32")("H0-004: un huérfano POSIX que retiene los pipes no impide el cierre", async () => {
+  const cwd = temp();
+  const marker = join(cwd, "orphan-holding-pipes.txt");
+  const result = await runPiped({
+    argv: [process.execPath, fixture, "orphan-pipe", marker], cwd, timeoutMs: 6000, maxOutputBytes: 4096,
+  });
+  expect(result).toMatchObject({ exitCode: 0, stopReason: "output_incomplete", termination: "tree_requested", outputDrained: false });
+  expect(result.stdout).toMatch(/child:\d+/);
+  await Bun.sleep(3700);
+  expect(await Bun.file(marker).exists()).toBe(false);
+}, 11000);
+
+test("H0-003 / H0-004: salir con código 0 y ver el marcador no acredita un flujo PTY incompleto", async () => {
+  const lifecycle = supervise({ exited: Promise.resolve(0), signalCode: null, unref() {} },
+    { timeoutMs: 30000 }, (rootExited) => rootExited ? "none" : "failed");
+  const result = await lifecycle.finish(Promise.withResolvers<boolean>().promise);
+  expect(result).toMatchObject({ exitCode: 0, stopReason: "output_incomplete", outputDrained: false });
+  expect(terminalProbeHealthy({ ...result, markerSeen: true })).toBe(false);
+  expect(terminalProbeHealthy({ ...result, markerSeen: true, stopReason: null })).toBe(false);
+  expect(terminalProbeHealthy({ ...result, markerSeen: true, stopReason: null, outputDrained: true })).toBe(true);
+}, 4000);
+
 test("H0-PTY: entrada, texto VT, resize y Ctrl+C", async () => {
   const decoder = new TextDecoder();
   let output = "";
@@ -141,7 +222,7 @@ test("H0-PTY: entrada, texto VT, resize y Ctrl+C", async () => {
     terminal.resize(100, 30);
     await observe(/SIZE=100x30/, () => terminal.write("r"));
     terminal.write("\x03");
-    expect(await terminal.finished).toMatchObject({ exitCode: 130, stopReason: null });
+    expect(await terminal.finished).toMatchObject({ exitCode: 130, stopReason: null, outputDrained: true });
     expect(output).toContain("CONTROL_C");
   } finally {
     terminal.cancel();

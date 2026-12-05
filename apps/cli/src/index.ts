@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import { dataDirectory } from "@scode/platform/data-dir";
-import { probeTerminal } from "@scode/platform/process";
+import { probeTerminal, runWindowsJob, terminalProbeHealthy, windowsJobArgument } from "@scode/platform/process";
 import { openWorkspaceStore } from "@scode/storage";
 import manifest from "../package.json";
 
@@ -101,7 +101,7 @@ async function main(args: string[]): Promise<number> {
       const sqlite = store.inspect();
       const pty = options.terminal ? await probeTerminal(process.cwd(), cancel.signal) : undefined;
       const healthy = sqlite.version > 0 && sqlite.foreignKeys && sqlite.journalMode === "wal"
-        && (!pty || (pty.exitCode === 0 && pty.markerSeen && pty.stopReason === null));
+        && (!pty || terminalProbeHealthy(pty));
       output(options.format, "doctor.result", {
         scode: manifest.version, bun: Bun.version, platform: process.platform, arch: process.arch,
         standalone: Bun.isStandaloneExecutable, directory, sqlite, pty, healthy,
@@ -109,7 +109,7 @@ async function main(args: string[]): Promise<number> {
         `SCode ${manifest.version} · Bun ${Bun.version} · ${process.platform}/${process.arch}`,
         `SQLite ${sqlite.journalMode} · esquema ${sqlite.version} · claves foráneas ${sqlite.foreignKeys ? "activas" : "inactivas"}`,
         `Datos: ${JSON.stringify(directory)}`,
-        ...(pty ? [`PTY: código ${pty.exitCode}, salida ${pty.markerSeen ? "recibida" : "ausente"}`] : []),
+        ...(pty ? [`PTY: código ${pty.exitCode ?? "desconocido"}, marcador ${pty.markerSeen ? "recibido" : "ausente"}, flujo ${pty.outputDrained ? "completo" : "incompleto"}`] : []),
         healthy ? "Diagnóstico correcto." : "Diagnóstico fallido.",
       ].join("\n"));
       return cancellationCode || (healthy ? 0 : 1);
@@ -125,4 +125,7 @@ async function main(args: string[]): Promise<number> {
   }
 }
 
-process.exitCode = await main(process.argv.slice(2));
+const args = process.argv.slice(2);
+process.exitCode = Bun.isStandaloneExecutable && process.platform === "win32" && args[0] === windowsJobArgument
+  ? await runWindowsJob(args.slice(1))
+  : await main(args);

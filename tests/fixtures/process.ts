@@ -27,6 +27,17 @@ switch (mode) {
     await descendant.exited;
     break;
   }
+  case "orphan":
+  case "orphan-pipe": {
+    if (!marker) throw new Error("Falta la ruta del marcador.");
+    const stream = mode === "orphan-pipe" ? "inherit" : "ignore";
+    const descendant = Bun.spawn([process.execPath, import.meta.path, "descendant", marker], {
+      stdin: "ignore", stdout: stream, stderr: stream,
+    });
+    descendant.unref();
+    process.stdout.write(`child:${descendant.pid}\n`, () => process.exit(0));
+    break;
+  }
   case "pty": {
     if (!process.stdout.isTTY || !process.stdin.isTTY) throw new Error("La prueba requiere una PTY.");
     const deadline = setTimeout(() => process.exit(124), 7500);

@@ -43,6 +43,7 @@ try {
   assert.equal(diagnosed.data.standalone, true);
   assert.equal(diagnosed.data.healthy, true);
   assert.equal(diagnosed.data.pty.markerSeen, true);
+  assert.equal(diagnosed.data.pty.outputDrained, true);
   assert.equal(diagnosed.data.pty.exitCode, 0);
   console.log(JSON.stringify({ platform: diagnosed.data.platform, arch: diagnosed.data.arch, version, bun: diagnosed.data.bun, sqlite: diagnosed.data.sqlite, pty: diagnosed.data.pty }));
 } finally {

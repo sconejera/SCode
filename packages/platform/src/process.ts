@@ -1,4 +1,8 @@
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { supervise, type Termination } from "./process-lifecycle.ts";
+import { windowsJobArgument } from "./windows-job.ts";
+
+export { runWindowsJob, windowsJobArgument } from "./windows-job.ts";
 
 interface ProcessOptions {
   argv: readonly [string, ...string[]];
@@ -8,21 +12,11 @@ interface ProcessOptions {
   signal?: AbortSignal;
 }
 
-type StopReason = "aborted" | "timeout" | "output_limit" | "pipe_error";
-type Termination = "none" | "tree_requested" | "direct_only" | "failed";
-
-interface ProcessResult {
-  exitCode: number;
-  signal: string | number | null;
-  stopReason: StopReason | null;
-  termination: Termination;
-}
-
 function windowsSystemExecutable(name: string): string {
   return join(process.env.SystemRoot ?? "C:\\Windows", "System32", name);
 }
 
-function spawnOptions(options: ProcessOptions) {
+function prepareSpawn(options: ProcessOptions) {
   options.signal?.throwIfAborted();
   if (!Number.isSafeInteger(options.timeoutMs) || options.timeoutMs < 1 || options.timeoutMs > 2_147_483_647) {
     throw new RangeError("El timeout del proceso no es válido.");
@@ -33,88 +27,76 @@ function spawnOptions(options: ProcessOptions) {
     const value = process.env[name];
     if (value !== undefined) env[name] = value;
   }
-  return { cwd: options.cwd, env: { ...env, ...options.env }, detached: process.platform !== "win32" };
-}
-
-async function terminate(child: Bun.Subprocess): Promise<Termination> {
-  // shortcut: taskkill no contiene procesos que se desliguen o sobrevivan a un padre ya salido. Validar Job Objects si H0 exige esa garantía.
-  try {
-    if (process.platform === "win32") {
-      if (child.exitCode !== null || child.signalCode !== null) return "failed";
-      const killer = Bun.spawn([windowsSystemExecutable("taskkill.exe"), "/PID", String(child.pid), "/T", "/F"], {
-        stdin: "ignore", stdout: "ignore", stderr: "ignore", timeout: 3000, killSignal: "SIGKILL",
-      });
-      if (await killer.exited === 0) return "tree_requested";
-    } else {
-      process.kill(-child.pid, "SIGKILL");
-      return "tree_requested";
-    }
-  } catch {
-    // Try the attached child if the OS rejected group termination.
+  Object.assign(env, options.env);
+  if (process.platform !== "win32") {
+    return { argv: [...options.argv], spawn: { cwd: options.cwd, env, detached: true } };
   }
 
-  if (child.exitCode !== null || child.signalCode !== null) return "failed";
+  const launcher = Bun.isStandaloneExecutable
+    ? [process.execPath, windowsJobArgument]
+    : [process.execPath, "--no-env-file", join(import.meta.dir, "windows-job.ts")];
+  // Resolve the target cwd separately so Bun starts the launcher from trusted code.
+  for (const name of Object.keys(env)) {
+    if (["BUN_OPTIONS", "BUN_BE_BUN", "SYSTEMROOT"].includes(name.toUpperCase())) delete env[name];
+  }
+  env.SystemRoot = process.env.SystemRoot ?? "C:\\Windows";
+  return {
+    argv: [...launcher, resolve(options.cwd), ...options.argv],
+    spawn: { cwd: Bun.isStandaloneExecutable ? dirname(process.execPath) : import.meta.dir, env },
+  };
+}
+
+function terminate(child: Bun.Subprocess, rootExited: boolean): Termination {
+  if (process.platform === "win32") {
+    // Windows closes the launcher's Job Object on exit and terminates its members.
+    if (rootExited || child.exitCode !== null || child.signalCode !== null) return "none";
+    child.kill("SIGKILL");
+    return "tree_requested";
+  }
+
+  // shortcut: POSIX groups cover members that retain the group. Use OS containment when session-changing descendants must be managed.
   try {
+    process.kill(-child.pid, "SIGKILL");
+    return "tree_requested";
+  } catch (error) {
+    // Try the attached child if the OS rejected group termination.
+    if (rootExited || child.exitCode !== null || child.signalCode !== null) {
+      return (error as NodeJS.ErrnoException).code === "ESRCH" ? "none" : "failed";
+    }
     child.kill("SIGKILL");
     return "direct_only";
-  } catch {
-    return "failed";
   }
-}
-
-function supervise(child: Bun.Subprocess, options: ProcessOptions) {
-  const stopped = new AbortController();
-  let stopReason: StopReason | null = null;
-  let termination: Promise<Termination> | undefined;
-  const stop = (reason: StopReason) => {
-    if (stopReason !== null) return;
-    stopReason = reason;
-    termination = terminate(child);
-    stopped.abort();
-  };
-  const onAbort = () => stop("aborted");
-  const timeout = setTimeout(() => stop("timeout"), options.timeoutMs);
-  timeout.unref();
-  options.signal?.addEventListener("abort", onAbort, { once: true });
-  if (options.signal?.aborted) onAbort();
-
-  return {
-    stop,
-    stopped: stopped.signal,
-    async result(): Promise<ProcessResult> {
-      const exitCode = await child.exited;
-      return { exitCode, signal: child.signalCode, stopReason, termination: await (termination ?? "none") };
-    },
-    dispose() {
-      clearTimeout(timeout);
-      options.signal?.removeEventListener("abort", onAbort);
-    },
-  };
 }
 
 export async function runPiped(options: ProcessOptions & { stdin?: string; maxOutputBytes: number }) {
   if (!Number.isSafeInteger(options.maxOutputBytes) || options.maxOutputBytes < 1) {
     throw new RangeError("El límite de salida del proceso no es válido.");
   }
-  const child = Bun.spawn([...options.argv], {
-    ...spawnOptions(options),
+  const { argv, spawn } = prepareSpawn(options);
+  const child = Bun.spawn(argv, {
+    ...spawn,
     stdin: options.stdin === undefined ? "ignore" : new Blob([options.stdin]),
     stdout: "pipe", stderr: "pipe",
   });
-  const control = supervise(child, options);
+  const control = supervise(child, options, (rootExited) => terminate(child, rootExited));
   let remaining = options.maxOutputBytes;
+  const stdout: string[] = [];
+  const stderr: string[] = [];
 
-  async function capture(stream: typeof child.stdout): Promise<string> {
+  async function capture(stream: typeof child.stdout, parts: string[]): Promise<void> {
     const reader = stream.getReader();
     const decoder = new TextDecoder();
-    const parts: string[] = [];
     const cancel = () => { void reader.cancel().catch(() => {}); };
     control.stopped.addEventListener("abort", cancel, { once: true });
     if (control.stopped.aborted) cancel();
     try {
-      while (true) {
+      while (!control.stopped.aborted) {
         const chunk = await reader.read();
-        if (chunk.done) break;
+        if (control.stopped.aborted) break;
+        if (chunk.done) {
+          parts.push(decoder.decode());
+          break;
+        }
         const bytes = Math.min(remaining, chunk.value.byteLength);
         if (bytes > 0) parts.push(decoder.decode(chunk.value.subarray(0, bytes), { stream: true }));
         remaining -= bytes;
@@ -123,23 +105,26 @@ export async function runPiped(options: ProcessOptions & { stdin?: string; maxOu
           break;
         }
       }
-      return parts.join("") + (control.stopped.aborted ? "" : decoder.decode());
     } finally {
       control.stopped.removeEventListener("abort", cancel);
       reader.releaseLock();
     }
   }
 
-  try {
-    const [stdout, stderr] = await Promise.all([capture(child.stdout), capture(child.stderr)]);
-    return { ...await control.result(), stdout, stderr };
-  } catch (error) {
-    control.stop("pipe_error");
-    await child.exited.catch(() => {});
-    throw error;
-  } finally {
-    control.dispose();
-  }
+  let pipeFailure: { error: unknown } | undefined;
+  const captured = Promise.all([capture(child.stdout, stdout), capture(child.stderr, stderr)]).then(
+    () => true,
+    (error: unknown) => {
+      if (!control.stopped.aborted) {
+        pipeFailure = { error };
+        control.stop("pipe_error");
+      }
+      return false;
+    },
+  );
+  const result = await control.finish(captured);
+  if (pipeFailure) throw pipeFailure.error;
+  return { ...result, stdout: stdout.join(""), stderr: stderr.join("") };
 }
 
 export function startTerminal(options: ProcessOptions & {
@@ -148,32 +133,23 @@ export function startTerminal(options: ProcessOptions & {
   onData: (data: Uint8Array) => void;
 }) {
   const streamClosed = Promise.withResolvers<boolean>();
-  const child = Bun.spawn([...options.argv], {
-    ...spawnOptions(options),
+  const { argv, spawn } = prepareSpawn(options);
+  let receiving = true;
+  const child = Bun.spawn(argv, {
+    ...spawn,
     terminal: {
       cols: options.cols,
       rows: options.rows,
-      data: (_terminal, data) => options.onData(data),
+      data: (_terminal, data) => { if (receiving) options.onData(data); },
       exit: (_terminal, code) => streamClosed.resolve(code === 0),
     },
   });
   const terminal = child.terminal;
   if (!terminal) throw new Error("Bun no entregó el terminal del proceso.");
-  const control = supervise(child, options);
-  const finished = (async () => {
-    await child.exited;
-    let drainTimer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      const outputDrained = await Promise.race([
-        streamClosed.promise,
-        new Promise<false>((resolve) => { drainTimer = setTimeout(() => resolve(false), 750); }),
-      ]);
-      return { ...await control.result(), outputDrained };
-    } finally {
-      clearTimeout(drainTimer);
-    }
-  })().finally(() => {
-    control.dispose();
+  const control = supervise(child, options, (rootExited) => terminate(child, rootExited));
+  const finished = control.finish(streamClosed.promise).finally(() => {
+    receiving = false;
+    terminal.unref();
     terminal.close();
   });
 
@@ -198,4 +174,8 @@ export async function probeTerminal(cwd: string, signal: AbortSignal) {
   });
   const result = await terminal.finished;
   return { ...result, markerSeen: (output + decoder.decode()).includes(marker) };
+}
+
+export function terminalProbeHealthy(pty: Awaited<ReturnType<typeof probeTerminal>>): boolean {
+  return pty.exitCode === 0 && pty.markerSeen && pty.outputDrained && pty.stopReason === null;
 }
