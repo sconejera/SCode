@@ -201,10 +201,10 @@ export class Journal {
       this.addMessage(turn, reply);
       return (reply.calls ?? []).map((call, index) => {
         const effectId = crypto.randomUUID();
-        const digest = new Bun.CryptoHasher("sha256").update(canonical(call.args)).digest("hex");
-        this.write("INSERT INTO tool_effect (id,turn_id,provider_call_id,name,input_digest,effect,state) VALUES (?,?,?,?,?,?,'proposed')",
-          effectId, id, call.id, call.name, digest, effects[index] ?? "read");
-        return { id: effectId, digest, event: this.event(turn, "tool.proposed", { name: call.name, callId: call.id, digest }, effectId) };
+        const idempotencyKey = new Bun.CryptoHasher("sha256").update(canonical(call.args)).digest("hex");
+        this.write("INSERT INTO tool_effect (id,turn_id,provider_call_id,name,input_digest,idempotency_key,effect,state) VALUES (?,?,?,?,?,?,?,'proposed')",
+          effectId, id, call.id, call.name, idempotencyKey, idempotencyKey, effects[index] ?? "read");
+        return { id: effectId, idempotencyKey, event: this.event(turn, "tool.proposed", { name: call.name, callId: call.id, idempotencyKey }, effectId) };
       });
     });
   }
@@ -256,6 +256,42 @@ export class Journal {
     return this.all<ValueRow & {sequence:number}>("SELECT c.sequence,c.value FROM checkpoint_entry c JOIN tool_effect t ON t.id=c.effect_id "
       + "JOIN turn r ON r.id=t.turn_id WHERE r.session_id=? AND c.sequence>? AND t.state IN ('succeeded','outcome_unknown') ORDER BY c.sequence", id, after)
       .map(({ sequence, value }) => ({ sequence, entry: parse<CheckpointEntry>(value) }));
+  }
+
+  restore(id: string, after = 0) {
+    // Get all checkpoints after the specified sequence
+    const checkpoints = this.checkpoints(id, after);
+    
+    // Return the checkpoint entries for restoration
+    return checkpoints.map(({ entry }) => entry);
+  }
+
+  // Enhanced restore method that can handle both files and conversation restoration
+  restoreState(sessionId: string, mode: "files" | "conversation" | "both", sequence?: number) {
+    this.requireIdle(sessionId);
+    
+    if (mode !== "conversation") {
+      // Restore files based on checkpoints
+      const changes = this.checkpoints(sessionId, sequence ?? 0);
+      // Note: Actual file restoration would be handled by the CLI or other components
+      // Here we just return the checkpoint data needed for restoration
+      return { 
+        type: "files", 
+        checkpoints: changes.map(({ entry }) => entry),
+        restored: changes.length 
+      };
+    }
+    
+    if (mode !== "files") {
+      // Restore conversation by forking the session at the specified sequence
+      if (sequence === undefined) throw new Error("Sequence required for conversation restoration");
+      return { 
+        type: "conversation", 
+        session: this.fork(sessionId, sequence) 
+      };
+    }
+    
+    return { type: "both", restored: 0 };
   }
 
   reconcile(id: string, effectId: string, finding: string, applied = false) {

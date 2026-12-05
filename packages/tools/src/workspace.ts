@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import type { JsonObject, Json, Tool, ToolContext, ToolResult } from "../../core/src/contracts.ts";
 import { runPiped } from "../../platform/src/process.ts";
 import { decodeText, hashBytes, portablePath, readWorkspaceFile, replaceFile, workspacePath } from "./filesystem.ts";
+import { createWorkspacePolicy, isOperationAllowed } from "./security.ts";
 
 export { restoreFiles } from "./filesystem.ts";
 
@@ -39,7 +40,16 @@ function visit(
   const depth = integer(args, "depth", 8, 32);
   const start = workspacePath(context.root, path);
   let visited = 0;
+  
+  // Create security policy for this operation
+  const policy = createWorkspacePolicy(context.root);
+  
   function walk(target: string, level: number): boolean {
+    // Security check for read access
+    if (!isOperationAllowed(policy, portablePath(context.root, target), "read")) {
+      throw new Error("Acceso denegado a: " + target);
+    }
+    
     const cd = workspacePath(context.root, portablePath(context.root, target));
     const directory = opendirSync(cd);
     try {
@@ -71,6 +81,16 @@ async function run(args: JsonObject, context: ToolContext, fixed?: string[]): Pr
   }
   const cwd = fixed ? workspacePath(context.root, ".") : workspacePath(context.root, text(args, "cwd", "."));
   if (!lstatSync(cwd).isDirectory()) throw new Error("cwd debe ser un directorio.");
+  
+  // Enhanced security: validate program execution
+  if (!fixed && program !== "git") {
+    // For non-fixed (user-specified) programs, apply additional restrictions
+    if (!program.startsWith(".") && !program.includes(join(context.root, ""))) {
+      // Only allow executing programs within the workspace or explicitly fixed programs
+      throw new Error("Solo se permiten programas dentro del workspace o comandos fijos permitidos.");
+    }
+  }
+  
   const env = fixed ? {
     GIT_OPTIONAL_LOCKS: "0", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: devNull,
     GIT_CEILING_DIRECTORIES: dirname(cwd), GIT_TERMINAL_PROMPT: "0", GIT_PAGER: "",
@@ -79,6 +99,16 @@ async function run(args: JsonObject, context: ToolContext, fixed?: string[]): Pr
     argv: fixed ? [program, "-c", "core.fsmonitor=false", ...parameters] : [program, ...parameters],
     cwd, env, signal: context.signal, maxOutputBytes: 64 * 1024,
     timeoutMs: integer(args, "timeoutMs", 30_000, 600_000),
+    // Apply security restrictions for user processes
+    ...(fixed ? {} : {
+      readOnlyFs: args.readOnly === true,
+      permissions: {
+        readFile: true,
+        writeFile: !args.readOnly,
+        network: args.network === true,
+        exec: fixed === undefined
+      }
+    })
   });
   return { ok: result.exitCode === 0 && result.stopReason === null && result.outputDrained, output: result };
 }
@@ -107,6 +137,13 @@ function patchFile(args: JsonObject, context: ToolContext): ToolResult {
     throw new Error("Operación de edición desconocida.");
   }
   if (next) decodeText(next);
+  
+  // Security check: ensure write operations are allowed
+  const policy = createWorkspacePolicy(context.root);
+  if (!isOperationAllowed(policy, path, "write")) {
+    throw new Error("Operación de escritura denegada para: " + path);
+  }
+  
   const entry = replaceFile(context.root, path, hash, next, context.checkpoint);
   return ok({ path: entry.path, sha256: entry.afterHash, before: hash });
 }

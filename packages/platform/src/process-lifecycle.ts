@@ -1,5 +1,5 @@
 type StopReason = "aborted" | "timeout" | "output_limit" | "pipe_error" | "exit_error"
-  | "output_incomplete" | "tree_cleanup_failed";
+  | "output_incomplete" | "tree_cleanup_failed" | "security_violation";
 export type Termination = "none" | "tree_requested" | "direct_only" | "failed";
 
 const cleanupGraceMs = 750;
@@ -17,7 +17,7 @@ async function within<T>(pending: Promise<T>, fallback: T): Promise<T> {
 }
 
 export function supervise(
-  child: Pick<Bun.Subprocess, "exited" | "signalCode" | "unref">,
+  child: Pick<Bun.Subprocess, "exited" | "signalCode" | "unref" | "pid">,
   options: { timeoutMs: number; signal?: AbortSignal },
   terminate: (rootExited: boolean) => Termination,
 ) {
@@ -44,7 +44,18 @@ export function supervise(
     termination = requestTermination();
   }
 
-  const exited = child.exited.then((code) => { exitCode = code; }, () => stop("exit_error"));
+  // Monitor for abnormal process behavior
+  const exited = child.exited.then(
+    (code) => { 
+      exitCode = code; 
+      // Additional security check: log suspicious exit codes
+      if (code > 128) {
+        console.warn(`Proceso salió con código anormal: ${code} (PID: ${child.pid})`);
+      }
+    }, 
+    () => stop("exit_error")
+  );
+  
   const onAbort = () => stop("aborted");
   const timeout = setTimeout(() => stop("timeout"), options.timeoutMs);
   options.signal?.addEventListener("abort", onAbort, { once: true });
@@ -68,6 +79,11 @@ export function supervise(
         } else if (exitCode === null) {
           await within(exited, undefined);
           if (exitCode === null) termination = "failed";
+        }
+
+        // Log process completion for security auditing
+        if (child.pid) {
+          console.debug(`Proceso completado: PID=${child.pid}, exitCode=${exitCode}, razón=${stopReason}`);
         }
 
         return { exitCode, signal: child.signalCode, stopReason, termination, outputDrained };

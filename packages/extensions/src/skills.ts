@@ -7,6 +7,12 @@ import { canonicalFile, readBounded, sensitivePath, within } from "./scope.ts";
 
 export type SkillScope = "factory" | "managed" | "personal" | "project" | "nested" | "added" | "plugin" | "shared" | "learned";
 export type SkillVisibility = "on" | "name-only" | "user-invocable-only" | "off";
+
+/**
+ * Representa una skill disponible en el sistema.
+ * Incluye metadatos, ubicación, ámbito y políticas de visibilidad.
+ * Compatible con especificación en SCODE-CLI-ESPECIFICACION.md §6.
+ */
 export interface Skill {
   id: string;
   name: string;
@@ -24,11 +30,17 @@ export interface Skill {
   warning?: string;
   visibility: SkillVisibility;
 }
+
+/**
+ * Representa una skill activa lista para ser ejecutada.
+ * Incluye el contenido procesado y si requiere contexto dinámico.
+ */
 export interface ActiveSkill {
   skill: Skill;
   content: string;
   dynamicContext: boolean;
 }
+
 export interface SkillSource {
   scope: "managed" | "plugin" | "added" | "shared";
   directory: string;
@@ -36,6 +48,7 @@ export interface SkillSource {
   pluginRoot?: string;
   pluginData?: string;
 }
+
 interface SkillLibraryOptions {
   root: string;
   dataDir: string;
@@ -44,6 +57,7 @@ interface SkillLibraryOptions {
   overrides?: Record<string, SkillVisibility>;
   disabled?: readonly string[];
 }
+
 interface Entry {
   skill: Skill;
   file?: string;
@@ -55,6 +69,7 @@ interface Entry {
   pluginRoot?: string;
   pluginData?: string;
 }
+
 interface Invocation {
   automatic?: boolean;
   files?: readonly string[];
@@ -65,6 +80,7 @@ interface Invocation {
 const maxSkillBytes = 256 * 1024;
 const maxMetadataBytes = 64 * 1024;
 const maxPackageBytes = 32 * 1024 * 1024;
+// Precedencia de ámbitos: learned tiene la más alta prioridad
 const precedence: Record<SkillScope, number> = { managed: 0, personal: 1, project: 2, nested: 3, added: 4, plugin: 5, shared: 6, learned: 7, factory: 8 };
 const visibility = new Set(["on", "name-only", "user-invocable-only", "off"]);
 const validName = /^[\p{L}\p{N}][\p{L}\p{N}._/-]*(?: [\p{L}\p{N}._/-]+)*$/u;
@@ -83,6 +99,12 @@ function list(value: unknown): string[] {
   return Array.isArray(value) ? value.flatMap((item) => str(item) ?? []) : typeof value === "string" ? value.split(/,\s*/).map((part) => part.trim()).filter(Boolean) : [];
 }
 
+/**
+ * Decodifica el contenido de un archivo SKILL.md.
+ * Extrae el frontmatter YAML y el cuerpo de la skill.
+ * @param source Contenido completo del archivo
+ * @returns Metadatos y cuerpo separados
+ */
 function decode(source: string): { metadata: Record<string, unknown>; body: string; warning?: string } {
   const normalized = source.replace(/^\uFEFF/, "");
   const header = /^---[ \t]*\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|$)/m.exec(normalized);
@@ -193,6 +215,12 @@ function copyPackage(source: string, destination: string): void {
   }
 }
 
+/**
+ * Determina el directorio donde se almacenan las skills aprendidas para un ámbito dado.
+ * @param dataDir Directorio base de datos
+ * @param scope Ámbito (opcional)
+ * @returns Ruta del directorio de skills aprendidas
+ */
 export function learnedSkillsDirectory(dataDir: string, scope?: string): string {
   return scope ? join(dataDir, "learned-skills", new Bun.CryptoHasher("sha256").update(scope).digest("hex")) : join(dataDir, "learned-skills", "personal");
 }
@@ -202,6 +230,7 @@ export class SkillLibrary {
   private readonly dataDir: string;
   private readonly home: string;
   readonly diagnostics: string[] = [];
+  
   constructor(private readonly options: SkillLibraryOptions) {
     this.root = realpathSync(options.root);
     this.dataDir = resolve(options.dataDir);
@@ -220,6 +249,13 @@ export class SkillLibrary {
     }
   }
 
+  /**
+   * Descubre todas las skills disponibles en los diferentes ámbitos.
+   * Incluye skills de fábrica, personales, de proyecto, plugins y aprendidas.
+   * Aplica políticas de visibilidad y resolución de conflictos por precedencia.
+   * @param files Archivos seleccionados para filtrar skills por ruta
+   * @returns Entradas descubiertas e índice para búsqueda rápida
+   */
   private discover(files: readonly string[] = []): { entries: Entry[]; index: Map<string, Entry> } {
     this.diagnostics.length = 0;
     const entries: Entry[] = [];
@@ -285,6 +321,7 @@ export class SkillLibrary {
         scanWorkspace(directory, "nested", relative(this.root, directory).replaceAll("\\", "/"));
       }
     }
+    // Descubrimiento de skills aprendidas desde la base de datos
     const learned = join(this.dataDir, "experience.sqlite");
     if (existsSync(learned)) {
       try {
@@ -300,6 +337,7 @@ export class SkillLibrary {
             const file = join(directory, name, "SKILL.md");
             if (!existsSync(file)) continue;
             const entry = skillFile(file, name, "learned", this.dataDir, undefined);
+            // Verificación de consistencia con base de datos
             if (!entry || entry.skill.name !== name || obj(entry.skill.metadata.metadata)["experience-id"] !== id ||
               obj(entry.skill.metadata.metadata).version !== String(version)) {
               this.diagnostics.push("La skill aprendida " + name + " no coincide con la versión activa.");
@@ -314,6 +352,7 @@ export class SkillLibrary {
         this.diagnostics.push("No se pudo consultar la memoria de skills aprendidas.");
       }
     }
+    // Skills de fábrica siempre disponibles
     for (const [name, description, body] of factorySkills) add({
       lookup: name, body,
       skill: { id: name, name, description, scope: "factory", automatic: true, userInvocable: true, paths: [], context: "inline", metadata: {}, visibility: "on" },
@@ -327,6 +366,7 @@ export class SkillLibrary {
       ...this.loadSettings(this.settingsPath),
     };
     for (const name of this.options.disabled ?? []) overrides[name] = "off";
+    // Ordenamiento por precedencia de ámbito
     entries.sort((a, b) => precedence[a.skill.scope] - precedence[b.skill.scope] || Number(a.file?.includes("commands") ?? false) - Number(b.file?.includes("commands") ?? false));
     const index = new Map<string, Entry>();
     const effective: Entry[] = [];
@@ -342,23 +382,39 @@ export class SkillLibrary {
     return { entries: effective, index };
   }
 
+  /**
+   * Obtiene un catálogo de todas las skills disponibles.
+   * @param files Archivos seleccionados para filtrar skills por ruta
+   * @returns Lista de skills disponibles
+   */
   catalog(files?: readonly string[]): Skill[] {
     return this.discover(files).entries.map(({ skill }) => skill);
   }
 
+  /**
+   * Renderiza una skill para su ejecución.
+   * Aplica substituciones de argumentos y verifica permisos.
+   * @param entry Entrada de la skill
+   * @param args Argumentos proporcionados
+   * @param options Opciones de invocación
+   * @returns Skill activa lista para ejecutar
+   */
   private render(entry: Entry, args: string, options: Invocation): ActiveSkill {
     const { skill } = entry;
+    // Verificación de visibilidad y permisos de invocación
     if (skill.visibility === "off" || (options.automatic ? !skill.automatic || skill.visibility === "user-invocable-only" : !skill.userInvocable)) {
       throw new Error("La skill no admite esta forma de invocación.");
     }
     if (options.automatic && !matchesPaths(entry, options.files ?? [], this.root)) throw new Error("La skill no se aplica a las rutas seleccionadas.");
     let body = entry.body ?? "";
+    // Verificación de integridad del archivo fuente
     if (entry.file && entry.scopeRoot) {
       const bytes = readBounded(canonicalFile(entry.scopeRoot, entry.file), maxSkillBytes);
       const current = new Bun.CryptoHasher("sha256").update(bytes.subarray(0, maxMetadataBytes)).digest("hex");
       if (current !== entry.headerDigest) throw new Error("La skill cambió durante la activación.");
       body = decode(new TextDecoder("utf-8", { fatal: true }).decode(bytes)).body;
     }
+    // Substitución de variables y argumentos
     const content = substitute(body, args, {
       CLAUDE_SESSION_ID: options.sessionId, CLAUDE_EFFORT: options.effort, CLAUDE_SKILL_DIR: skill.directory,
       CLAUDE_PROJECT_DIR: this.root, CLAUDE_PLUGIN_ROOT: entry.pluginRoot, CLAUDE_PLUGIN_DATA: entry.pluginData,
@@ -366,12 +422,27 @@ export class SkillLibrary {
     return { skill, content, dynamicContext: /!\x60[^\x60]+\x60|^\x60{3}!/m.test(content) };
   }
 
+  /**
+   * Activa una skill por su ID para ser ejecutada.
+   * @param id Identificador de la skill
+   * @param args Argumentos para la skill
+   * @param options Opciones de invocación
+   * @returns Skill activa lista para ejecutar
+   */
   activate(id: string, args = "", options: Invocation = {}): ActiveSkill {
     const entry = this.discover(options.files).index.get(id.replace(/^\//, ""));
     if (!entry) throw new Error("Skill no disponible: " + id);
     return this.render(entry, args, options);
   }
 
+  /**
+   * Selecciona automáticamente las mejores skills para un objetivo dado.
+   * Basado en coincidencia de tokens en nombre y descripción.
+   * @param goal Objetivo del usuario
+   * @param files Archivos seleccionados
+   * @param limit Límite de skills a retornar
+   * @returns Lista de skills candidatas ordenadas por relevancia
+   */
   route(goal: string, files: readonly string[] = [], limit = 3): ActiveSkill[] {
     if (!Number.isSafeInteger(limit) || limit < 0 || limit > 16) throw new RangeError("Límite de skills inválido.");
     const query = tokens(goal);
@@ -386,6 +457,11 @@ export class SkillLibrary {
       .sort((a, b) => b.score - a.score).slice(0, limit).map(({ entry }) => this.render(entry, "", { automatic: true, files }));
   }
 
+  /**
+   * Cambia la visibilidad de una skill.
+   * @param id Identificador de la skill
+   * @param state Nuevo estado de visibilidad
+   */
   setVisibility(id: string, state: SkillVisibility): void {
     if (!id || !visibility.has(state)) throw new Error("Estado de skill inválido.");
     const previous = this.loadSettings(this.settingsPath);
@@ -399,8 +475,18 @@ export class SkillLibrary {
     }
   }
 
+  /**
+   * Desactiva completamente una skill.
+   * @param id Identificador de la skill
+   */
   disable(id: string): void { this.setVisibility(id, "off"); }
 
+  /**
+   * Instala una skill desde un directorio local.
+   * Copia el paquete de skill y lo registra.
+   * @param source Directorio fuente del paquete
+   * @returns Skill instalada
+   */
   install(source: string): Skill {
     const absolute = realpathSync(source);
     const name = basename(absolute);
@@ -414,6 +500,11 @@ export class SkillLibrary {
     return { ...entry.skill, directory: target };
   }
 
+  /**
+   * Exporta una skill a un directorio local.
+   * @param id Identificador de la skill
+   * @param destination Directorio destino
+   */
   export(id: string, destination: string): void {
     const entry = this.discover().index.get(id);
     if (!entry || entry.skill.visibility === "off") throw new Error("Skill no disponible: " + id);
@@ -426,6 +517,13 @@ export class SkillLibrary {
     writeFileSync(join(path, "SKILL.md"), entry.file ? readBounded(canonicalFile(entry.scopeRoot!, entry.file), maxSkillBytes) : formatSkill(entry.skill.name, entry.skill.description, entry.body ?? ""), { mode: 0o600, flag: "wx" });
   }
 
+  /**
+   * Obtiene un recurso asociado a una skill.
+   * @param id Identificador de la skill
+   * @param file Ruta relativa del recurso
+   * @param files Archivos seleccionados (para verificar rutas)
+   * @returns Ruta y contenido del recurso
+   */
   resource(id: string, file: string, files?: readonly string[]): { path: string; bytes: Uint8Array } {
     const entry = this.discover(files).index.get(id);
     if (!entry?.skill.directory || !entry.scopeRoot || entry.skill.visibility === "off" || sensitivePath(file)) throw new Error("Recurso de skill no autorizado.");
@@ -436,10 +534,25 @@ export class SkillLibrary {
   }
 }
 
+/**
+ * Formatea el contenido de un archivo SKILL.md con frontmatter YAML.
+ * @param name Nombre de la skill
+ * @param description Descripción
+ * @param body Cuerpo de la skill
+ * @param metadata Metadatos adicionales
+ * @returns Contenido formateado
+ */
 export function formatSkill(name: string, description: string, body: string, metadata?: Record<string, string>): string {
   return "---\n" + Bun.YAML.stringify({ name, description, ...(metadata ? { metadata } : {}) }).trimEnd() + "\n---\n\n" + body.trim() + "\n";
 }
 
+/**
+ * Expande comandos dinámicos dentro del contenido de una skill.
+ * Ejecuta comandos marcados con `!`y los reemplaza por su salida.
+ * @param active Skill activa
+ * @param execute Función para ejecutar comandos
+ * @returns Contenido expandido
+ */
 export async function expandSkillCommands(active: ActiveSkill, execute: (command: string, shell: "bash" | "powershell") => Promise<string>): Promise<string> {
   const pattern = /\x60{3}!\r?\n([\s\S]*?)\r?\n\x60{3}|!\x60([^\x60]+)\x60/g;
   let content = "";

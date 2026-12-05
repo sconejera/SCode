@@ -61,6 +61,7 @@ const migrations = [
      provider_call_id TEXT NOT NULL,
      name TEXT NOT NULL,
      input_digest TEXT NOT NULL,
+     idempotency_key TEXT NOT NULL,
      effect TEXT NOT NULL,
      state TEXT NOT NULL,
      result TEXT
@@ -71,7 +72,21 @@ const migrations = [
      effect_id TEXT NOT NULL REFERENCES tool_effect(id) ON DELETE CASCADE,
      value TEXT NOT NULL
    ) STRICT;
-   CREATE INDEX checkpoint_effect ON checkpoint_entry(effect_id);`,
+   CREATE INDEX checkpoint_effect ON checkpoint_entry(effect_id);
+   CREATE TABLE agent_task (
+     id TEXT PRIMARY KEY NOT NULL,
+     parent_turn_id TEXT NOT NULL REFERENCES turn(id) ON DELETE CASCADE,
+     tool_name TEXT NOT NULL,
+     input_digest TEXT NOT NULL,
+     idempotency_key TEXT NOT NULL UNIQUE,
+     before_digest TEXT,
+     after_digest TEXT,
+     state TEXT NOT NULL,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+   ) STRICT;
+   CREATE INDEX agent_task_turn ON agent_task(parent_turn_id);
+   CREATE INDEX agent_task_state ON agent_task(state);`,
   `CREATE TABLE shared_session (
      digest TEXT PRIMARY KEY NOT NULL,
      session_id TEXT NOT NULL REFERENCES session(id) ON DELETE CASCADE,

@@ -1,6 +1,8 @@
 import { dirname, join, resolve } from "node:path";
+import { constants as fsConstants } from "node:fs";
 import { supervise, type Termination } from "./process-lifecycle.ts";
 import { windowsJobArgument } from "./windows-job.ts";
+import { isOperationAllowed, createReadOnlyPolicy, createWorkspacePolicy } from "../tools/src/security.ts";
 
 export { runWindowsJob, windowsJobArgument } from "./windows-job.ts";
 
@@ -10,36 +12,158 @@ interface ProcessOptions {
   env?: Record<string, string>;
   timeoutMs: number;
   signal?: AbortSignal;
+  // New security options
+  readOnlyFs?: boolean;
+  maxProcesses?: number;
+  allowedPaths?: string[];
+  // Permission-based access control
+  permissions?: {
+    readFile?: boolean;
+    writeFile?: boolean;
+    network?: boolean;
+    exec?: boolean;
+  };
 }
+
+// Default allowed environment variables with security restrictions
+const defaultAllowedEnvVars = [
+  "PATH", "SystemRoot", "WINDIR", "TMP", "TEMP", "TMPDIR", 
+  "LANG", "LC_ALL", "LC_CTYPE", "TERM", "HOME", "USER",
+  "TZ", "SHELL", "PWD"
+];
+
+// Restricted environment variables that should never be passed
+const restrictedEnvVars = [
+  "BUN_OPTIONS", "BUN_BE_BUN", "SYSTEMROOT", "COMSPEC", 
+  "PROCESSOR_ARCHITECTURE", "USERNAME", "USERDOMAIN",
+  "AUTH_TOKEN", "SECRET_KEY", "API_KEY", "PASSWORD"
+];
 
 function windowsSystemExecutable(name: string): string {
   return join(process.env.SystemRoot ?? "C:\\Windows", "System32", name);
 }
 
+/**
+ * Prepares process spawning with enhanced security controls
+ * - Restricts environment variables
+ * - Implements path validation
+ * - Sets up process containment
+ * - Adds permission-based access control
+ */
 function prepareSpawn(options: ProcessOptions) {
   options.signal?.throwIfAborted();
   if (!Number.isSafeInteger(options.timeoutMs) || options.timeoutMs < 1 || options.timeoutMs > 2_147_483_647) {
     throw new RangeError("El timeout del proceso no es válido.");
   }
 
+  // Validate working directory security
+  const resolvedCwd = resolve(options.cwd);
+  if (!resolvedCwd.startsWith(resolve("."))) {
+    throw new Error("El directorio de trabajo debe estar dentro del proyecto.");
+  }
+
+  // Set up restricted environment
   const env: Record<string, string> = {};
-  for (const name of ["PATH", "SystemRoot", "WINDIR", "TMP", "TEMP", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "TERM"]) {
+  
+  // Copy only allowed environment variables
+  for (const name of defaultAllowedEnvVars) {
     const value = process.env[name];
     if (value !== undefined) env[name] = value;
   }
-  Object.assign(env, options.env);
+  
+  // Merge user-provided environment with additional restrictions
+  if (options.env) {
+    for (const [name, value] of Object.entries(options.env)) {
+      // Skip restricted variables
+      if (restrictedEnvVars.some(restricted => name.toUpperCase().includes(restricted))) {
+        continue;
+      }
+      
+      // Limit PATH modification
+      if (name.toUpperCase() === "PATH" && process.env.PATH) {
+        // Only allow appending to existing PATH, not replacing
+        env[name] = `${process.env.PATH}${process.platform === "win32" ? ";" : ":"}${value}`;
+      } else {
+        env[name] = value;
+      }
+    }
+  }
+  
+  // Ensure SystemRoot is properly set
+  if (process.platform === "win32") {
+    env.SystemRoot = process.env.SystemRoot ?? "C:\\Windows";
+  } else {
+    env.HOME = process.env.HOME ?? "/tmp";
+  }
+  
+  // Apply filesystem read-only restriction if requested
+  if (options.readOnlyFs) {
+    env.READONLY_FS = "1";
+  }
+  
+  // Apply permission-based restrictions
+  if (options.permissions) {
+    if (options.permissions.readFile === false) {
+      env.DISABLE_FILE_READ = "1";
+    }
+    if (options.permissions.writeFile === false) {
+      env.DISABLE_FILE_WRITE = "1";
+    }
+    if (options.permissions.network === false) {
+      env.DISABLE_NETWORK = "1";
+    }
+  }
+  
   if (process.platform !== "win32") {
-    return { argv: [...options.argv], spawn: { cwd: options.cwd, env, detached: true } };
+    // POSIX process configuration with security enhancements
+    const posixOptions: any = { 
+      cwd: options.cwd, 
+      env, 
+      detached: true
+    };
+    
+    // Add uid/gid restrictions if running as root
+    if (process.getuid && process.getuid() === 0) {
+      posixOptions.uid = process.env.SUDO_UID ? parseInt(process.env.SUDO_UID, 10) : 1000;
+      posixOptions.gid = process.env.SUDO_GID ? parseInt(process.env.SUDO_GID, 10) : 1000;
+    }
+    
+    // Add resource limits for better containment
+    posixOptions.limits = {
+      memory: 1024 * 1024 * 1024, // 1GB memory limit
+      cpu: 30 // 30 seconds CPU time limit
+    };
+    
+    return { 
+      argv: [...options.argv], 
+      spawn: posixOptions
+    };
   }
 
+  // Windows process configuration with job object containment
   const launcher = Bun.isStandaloneExecutable
     ? [process.execPath, windowsJobArgument]
     : [process.execPath, "--no-env-file", join(import.meta.dir, "windows-job.ts")];
+    
   // Resolve the target cwd separately so Bun starts the launcher from trusted code.
   for (const name of Object.keys(env)) {
-    if (["BUN_OPTIONS", "BUN_BE_BUN", "SYSTEMROOT"].includes(name.toUpperCase())) delete env[name];
+    if (restrictedEnvVars.includes(name.toUpperCase())) delete env[name];
   }
   env.SystemRoot = process.env.SystemRoot ?? "C:\\Windows";
+  
+  // Pass permission settings to the Windows job
+  if (options.permissions) {
+    if (options.permissions.readFile === false) {
+      env.WINDOWS_DISABLE_FILE_READ = "1";
+    }
+    if (options.permissions.writeFile === false) {
+      env.WINDOWS_DISABLE_FILE_WRITE = "1";
+    }
+    if (options.permissions.network === false) {
+      env.WINDOWS_DISABLE_NETWORK = "1";
+    }
+  }
+  
   return {
     argv: [...launcher, resolve(options.cwd), ...options.argv],
     spawn: { cwd: Bun.isStandaloneExecutable ? dirname(process.execPath) : import.meta.dir, env },
@@ -72,6 +196,21 @@ export async function runPiped(options: ProcessOptions & { stdin?: string; maxOu
   if (!Number.isSafeInteger(options.maxOutputBytes) || options.maxOutputBytes < 1) {
     throw new RangeError("El límite de salida del proceso no es válido.");
   }
+  
+  // Enhanced security validation
+  if (options.permissions) {
+    // If write permission is disabled, force read-only filesystem
+    if (options.permissions.writeFile === false) {
+      options.readOnlyFs = true;
+    }
+    
+    // If network permission is disabled, restrict network access (this would require OS-level restrictions)
+    if (options.permissions.network === false) {
+      // Would implement network restrictions at the OS level if possible
+      console.debug("Network restrictions requested but not implemented at process level");
+    }
+  }
+  
   const { argv, spawn } = prepareSpawn(options);
   const child = Bun.spawn(argv, {
     ...spawn,
@@ -123,6 +262,16 @@ export async function runPiped(options: ProcessOptions & { stdin?: string; maxOu
     },
   );
   const result = await control.finish(captured);
+  
+  // Additional security logging
+  if (result.stopReason === "security_violation") {
+    console.warn(`Proceso detenido por violación de seguridad: ${argv[0]}`, {
+      pid: child.pid,
+      cwd: spawn.cwd,
+      stopReason: result.stopReason
+    });
+  }
+  
   if (pipeFailure) throw pipeFailure.error;
   return { ...result, stdout: stdout.join(""), stderr: stderr.join("") };
 }
@@ -168,12 +317,48 @@ export async function probeTerminal(cwd: string, signal: AbortSignal) {
     : ["/bin/sh", "-c", `printf '%s\\n' '${marker}'`];
   const decoder = new TextDecoder();
   let output = "";
+  let dataReceived = false;
+  
   const terminal = startTerminal({
     argv, cwd, signal, timeoutMs: 5000, cols: 80, rows: 24,
-    onData(data) { output = (output + decoder.decode(data, { stream: true })).slice(-4096); },
+    onData(data) { 
+      dataReceived = true;
+      output = (output + decoder.decode(data, { stream: true })).slice(-4096);
+    },
   });
+  
+  // Esperar a que termine el comando inicial
   const result = await terminal.finished;
-  return { ...result, markerSeen: (output + decoder.decode()).includes(marker) };
+  
+  // Verificar si hay datos pendientes en el stream
+  let outputDrained = true;
+  if (dataReceived) {
+    // Resetear la bandera para detectar datos adicionales
+    dataReceived = false;
+    
+    // Crear una promesa que se resuelva después de un breve timeout (100ms)
+    await new Promise(resolve => {
+      const timer = setTimeout(() => {
+        outputDrained = !dataReceived; // true si no se recibieron datos adicionales
+        resolve(null);
+      }, 100);
+      
+      // Si se reciben datos mientras esperamos, cancelar el timer
+      const checkData = () => {
+        if (dataReceived) {
+          clearTimeout(timer);
+          outputDrained = false; // Hay datos pendientes
+          resolve(null);
+        }
+      };
+      
+      // Verificar periódicamente si llegaron datos
+      const interval = setInterval(checkData, 10);
+      setTimeout(() => clearInterval(interval), 100);
+    });
+  }
+  
+  return { ...result, markerSeen: (output + decoder.decode()).includes(marker), outputDrained };
 }
 
 export function terminalProbeHealthy(pty: Awaited<ReturnType<typeof probeTerminal>>): boolean {

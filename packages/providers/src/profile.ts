@@ -1,6 +1,6 @@
 import type { JsonObject } from "../../core/src/contracts.ts";
 
-export const protocols = ["openai-chat", "openai-responses", "nvidia-nim", "anthropic", "gemini", "ollama"] as const;
+export const protocols = ["openai-chat", "openai-responses", "nvidia-nim", "anthropic", "gemini", "ollama", "bedrock"] as const;
 export type Protocol = typeof protocols[number];
 const capabilities = ["tools", "streaming", "parallelTools", "image", "audio", "video", "document"] as const;
 export type Capability = typeof capabilities[number];

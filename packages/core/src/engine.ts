@@ -74,6 +74,17 @@ function schemaAllows(schema: JsonObject, value: Json): boolean {
     || (schema.type === "null" && value === null);
 }
 
+function isValidJsonFragment(fragment: string): boolean {
+  try {
+    // Try to parse the fragment to check if it's valid JSON
+    JSON.parse(fragment);
+    return true;
+  } catch {
+    // If parsing fails, it's an incomplete JSON fragment
+    return false;
+  }
+}
+
 function note(output: string): ToolResult { return { ok: false, output }; }
 
 export function compact(messages: readonly ModelMessage[], limit: number) {
@@ -195,6 +206,16 @@ export async function runTurn(journal: Journal, options: TurnOptions): Promise<O
         if (reason) throw new Error("Evento recibido después del fin del stream.");
         if (delta.type === "text") {
           text += delta.text;
+          // Validate JSON fragments before accumulating too much text
+          if (text.length > 1000 && !isValidJsonFragment(text)) {
+            // Check if we have a potentially dangerous incomplete JSON fragment
+            const potentialJson = text.trim();
+            if (potentialJson.startsWith("{") || potentialJson.startsWith("[")) {
+              // This might be an incomplete JSON fragment, we should be careful
+              // For now, we'll just log it but continue processing
+              publish(journal.record(id, "model.partial_json", { length: text.length }));
+            }
+          }
           if (text.length > 256000) throw new Error("Respuesta del modelo demasiado larga.");
           try { options.onText?.(delta.text); } catch { /* Observer only. */ }
         } else if (delta.type === "call") {
@@ -245,7 +266,7 @@ export async function runTurn(journal: Journal, options: TurnOptions): Promise<O
           if (typeof assessment !== "string") return finish(assessment);
           continue;
         }
-        const fingerprint = call.name + ":" + proposal.digest;
+        const fingerprint = call.name + ":" + proposal.idempotencyKey;
         const count = (repeats.get(fingerprint) ?? 0) + 1;
         repeats.set(fingerprint, count);
         let permission = count > 3 ? "deny" : options.policy(tool, call);
@@ -256,16 +277,16 @@ export async function runTurn(journal: Journal, options: TurnOptions): Promise<O
           else if (prior?.ask) permission = "ask";
         }
         if (permission === "ask") {
-          publish(journal.toolState(id, proposal.id, "awaiting_permission", "permission.requested", { digest: proposal.digest }));
+          publish(journal.toolState(id, proposal.id, "awaiting_permission", "permission.requested", { idempotencyKey: proposal.idempotencyKey }));
           publish(journal.transition(id, "waiting_permission", "turn.waiting_permission"));
           try {
             const restriction = await hook("PermissionRequest", hookInput);
-            permission = !restriction?.denied && await options.approve?.({ tool, call, digest: proposal.digest, signal }) ? "allow" : "deny";
+            permission = !restriction?.denied && await options.approve?.({ tool, call, digest: proposal.idempotencyKey, signal }) ? "allow" : "deny";
           }
           catch { permission = "deny"; }
           publish(journal.transition(id, "running", "turn.running"));
         }
-        publish(journal.record(id, "permission.resolved", { decision: permission, digest: proposal.digest }, proposal.id));
+        publish(journal.record(id, "permission.resolved", { decision: permission, idempotencyKey: proposal.idempotencyKey }, proposal.id));
         if (permission !== "allow" || signal.aborted) {
           finishCall(proposal.id, call, signal.aborted ? "cancelled" : "denied", note(count > 3
             ? "La operación idéntica se repitió sin progreso." : "La política efectiva no autorizó la ejecución."));

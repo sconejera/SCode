@@ -136,7 +136,7 @@ async function run(env: Env): Promise<number> {
     const resultPath = env.SCODE_CI_RESULT ?? "scode-ci-result.json";
     await Bun.write(resultPath, JSON.stringify(result, null, 2) + "\n");
     if (env.GITHUB_OUTPUT) await appendFile(env.GITHUB_OUTPUT, `status=${result.status}\nsession=${result.sessionId ?? ""}\n`);
-    if (env.GITHUB_STEP_SUMMARY) await appendFile(env.GITHUB_STEP_SUMMARY, `## SCode\n\nEstado: `${result.status}`\n\nHerramientas completadas: ${result.toolsFinished}\n`);
+    if (env.GITHUB_STEP_SUMMARY) await appendFile(env.GITHUB_STEP_SUMMARY, "## SCode\n\nEstado: " + result.status + "\n\nHerramientas completadas: " + result.toolsFinished + "\n");
     console.log(JSON.stringify(result));
     if (publish) await publish(result);
     return result.status === "achieved" ? 0 : result.status === "cancelled" ? 130 : result.status === "error" ? 1 : 3;

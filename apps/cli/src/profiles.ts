@@ -1,6 +1,7 @@
 import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { evidence, listModels, probeTools, validateProfile, type Capability, type ProviderProfile } from "../../../packages/providers/src/index.ts";
+import { getCredential, setCredential } from "../../../packages/platform/src/credentials.ts";
 
 export const keyService = "SCode.ModelProfiles";
 const maxConfig = 1024 * 1024;
@@ -39,7 +40,7 @@ export function selectProfile(directory: string, id: string | undefined) {
 
 export async function profileSecret(profile: ProviderProfile): Promise<string | undefined> {
   if (!profile.credential) return undefined;
-  return process.env[profile.credential] || await Bun.secrets.get({ service: keyService, name: profile.credential }) || undefined;
+  return process.env[profile.credential] || await getCredential(profile.credential) || undefined;
 }
 
 export async function profileCommand(directory: string, [action, id, ...extra]: string[], signal: AbortSignal) {
@@ -71,7 +72,7 @@ export async function profileCommand(directory: string, [action, id, ...extra]: 
       const value = new TextDecoder().decode(bytes).trim();
       if (!value || /\s/.test(value)) throw new Error("Credencial vacía o inválida.");
       if (process.env[profile.credential]) throw new Error("Retira la variable del proceso para usar el almacén local.");
-      await Bun.secrets.set({ service: keyService, name: profile.credential, value, persist: "local" });
+      await setCredential(profile.credential, value);
       saveProfile(directory, { ...profile, credentialRevision: crypto.randomUUID(), capabilities: {} });
       return { id: profile.id, stored: true };
     } finally { bytes.fill(0); }

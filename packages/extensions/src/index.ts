@@ -5,3 +5,4 @@ export * from "./hooks.ts";
 export * from "./mcp.ts";
 export * from "./skills.ts";
 export * from "./skill-tools.ts";
+export * from "./mime-detection.ts";

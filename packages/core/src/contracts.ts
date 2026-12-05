@@ -35,7 +35,19 @@ export interface Goal { objective: string; criteria: string[] }
 export type OutcomeState = "achieved" | "partial" | "blocked" | "cancelled" | "unverified";
 export interface Outcome { status: OutcomeState; summary: string; evidence: string[] }
 export type TurnState = "queued" | "running" | "waiting_permission" | "completed" | "failed" | "cancelled" | "interrupted";
+export type TaskState = TurnState; // Uses same semantics as TurnState with parentTurnId
 export type ToolState = "proposed" | "awaiting_permission" | "denied" | "ready" | "executing" | "succeeded" | "failed" | "cancelled" | "outcome_unknown";
+
+export interface TaskRow {
+  id: string;
+  parent_turn_id: string;
+  state: TaskState;
+  tool_name: string;
+  input_digest: string;
+  idempotency_key: string;
+  created_at: string;
+  updated_at: string;
+}
 export interface EngineEvent {
   schemaVersion: 1;
   type: string;

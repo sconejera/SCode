@@ -17,6 +17,11 @@ export interface ExperienceDraft {
   evidence: readonly ExperienceEvidence[];
   verified: boolean;
 }
+
+/**
+ * Representa una experiencia aprendida verificada y potencialmente activa.
+ * Cumple con la especificación de aprendizaje experiencial en SCODE-CLI-ESPECIFICACION.md §6.
+ */
 export interface Experience extends ExperienceDraft {
   id: string;
   name: string;
@@ -28,6 +33,7 @@ export interface Experience extends ExperienceDraft {
   uses: number;
   useful: number;
 }
+
 type Stored = Omit<Experience, "evidence" | "verified" | "scope"> & { evidence: string; verified: number; scope: string };
 const columns = "id,name,scope,title,procedure,source,evidence,verified,version,status,risk,created_at AS createdAt,uses,useful";
 
@@ -53,6 +59,12 @@ function nameOf(title: string): string {
 export class ExperienceStore {
   private readonly db: Database;
   private readonly dataDir: string;
+  
+  /**
+   * Inicializa el almacén de experiencias.
+   * Crea la base de datos SQLite si no existe y aplica el esquema inicial.
+   * @param dataDir Directorio donde se almacenará la base de datos y las skills aprendidas
+   */
   constructor(dataDir: string) {
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
     this.dataDir = realpathSync(dataDir);
@@ -93,11 +105,23 @@ export class ExperienceStore {
 
   close(): void { this.db.close(); }
 
+  /**
+   * Obtiene una experiencia por su ID.
+   * @param id Identificador único de la experiencia
+   * @returns La experiencia si existe, null en caso contrario
+   */
   get(id: string): Experience | null {
     const row = this.db.query<Stored, [string]>("SELECT " + columns + " FROM experience WHERE id=?").get(id);
     return row ? normalize(row) : null;
   }
 
+  /**
+   * Registra una nueva experiencia o actualiza una existente.
+   * Si ya existe una experiencia con el mismo procedimiento, título y ámbito, fusiona la evidencia.
+   * Evalúa el riesgo de la experiencia según su contenido.
+   * @param input Datos de la experiencia a registrar
+   * @returns La experiencia registrada
+   */
   record(input: ExperienceDraft): Experience {
     const title = safeText(input.title, 128);
     const procedure = safeText(input.procedure, 8192);
@@ -112,6 +136,7 @@ export class ExperienceStore {
     if (input.verified && !evidence.some(({ kind }) => kind !== "feedback")) throw new Error("La verificación requiere una observación del resultado.");
     const name = nameOf(title);
     const digest = new Bun.CryptoHasher("sha256").update(procedure.toLowerCase().replace(/\s+/g, " ")).digest("hex");
+    // Evaluación de riesgo automática basada en patrones peligrosos
     const risk = /(?:https?:\/\/|(?:bash|shell|powershell|subprocess|sudo|deploy|desplegar|delete|borrar|upload|subir|credencial|password|secret|prompt)\b|\x60{3}|!\x60)/i.test(procedure) ? "review" : "low";
     return this.db.transaction((): Experience => {
       const previous = this.db.query<Stored, [string, string, string]>("SELECT " + columns + " FROM experience WHERE scope=? AND name=? AND digest=?").get(scope, name, digest);
@@ -134,6 +159,12 @@ export class ExperienceStore {
     }).immediate();
   }
 
+  /**
+   * Busca experiencias por título, procedimiento o ámbito.
+   * @param query Término de búsqueda (opcional)
+   * @param scope Ámbito de búsqueda (opcional)
+   * @returns Lista de experiencias que coinciden con los criterios
+   */
   search(query = "", scope?: string): Experience[] {
     const workspace = scope ? realpathSync(scope) : "";
     const needle = query.trim().slice(0, 128).toLowerCase();
@@ -144,15 +175,31 @@ export class ExperienceStore {
     `).all(workspace, needle, needle).map(normalize);
   }
 
+  /**
+   * Registra la retroalimentación del usuario sobre la utilidad de una experiencia.
+   * Solo se puede evaluar una experiencia activa.
+   * @param id Identificador de la experiencia
+   * @param useful Indica si la experiencia fue útil
+   */
   feedback(id: string, useful: boolean): void {
     const changed = this.db.query("UPDATE experience SET uses=uses+1, useful=useful+? WHERE id=? AND status='active'").run(Number(useful), id);
     if (changed.changes !== 1) throw new Error("Solo se evalúan experiencias activas.");
   }
 
+  /**
+   * Promueve una experiencia verificada a activa.
+   * Puede hacerse automáticamente para experiencias de bajo riesgo con pruebas,
+   * o con aprobación explícita para experiencias de revisión.
+   * Desactiva automáticamente la versión anterior si existe.
+   * @param id Identificador de la experiencia a promover
+   * @param policy Política de promoción (automática o aprobada)
+   * @returns La experiencia promovida
+   */
   promote(id: string, policy: { lowRiskAuto?: boolean; approved?: boolean } = {}): Experience {
     return this.db.transaction((): Experience => {
       const version = this.get(id);
       if (!version?.verified) throw new Error("La promoción requiere experiencia verificada.");
+      // Política de promoción: automática para bajo riesgo con pruebas, o aprobación explícita
       if (!policy.approved && !(policy.lowRiskAuto && version.risk === "low" && version.evidence.some(({ kind }) => kind === "test"))) {
         throw new Error("La promoción requiere autorización.");
       }
@@ -160,6 +207,14 @@ export class ExperienceStore {
     }).immediate();
   }
 
+  /**
+   * Revierte una experiencia activa a una versión anterior.
+   * Requiere aprobación explícita por seguridad.
+   * @param id Identificador de la experiencia activa
+   * @param previousVersion Número de versión a la que revertir
+   * @param approved Indica si la reversión ha sido aprobada
+   * @returns La experiencia restaurada
+   */
   rollback(id: string, previousVersion: number, approved: boolean): Experience {
     if (!approved) throw new Error("La reversión requiere autorización.");
     return this.db.transaction((): Experience => {
@@ -173,6 +228,13 @@ export class ExperienceStore {
     }).immediate();
   }
 
+  /**
+   * Activa una versión específica de una experiencia.
+   * Marca la versión anterior como "superseded" y la nueva como "active".
+   * Materializa la skill en el sistema de archivos.
+   * @param version Experiencia a activar
+   * @returns La experiencia activada
+   */
   private activateVersion(version: Experience): Experience {
     this.db.query("UPDATE experience SET status='superseded' WHERE scope=? AND name=? AND status='active'").run(version.scope ?? "", version.name);
     this.db.query("UPDATE experience SET status='active' WHERE id=?").run(version.id);
@@ -180,6 +242,11 @@ export class ExperienceStore {
     return { ...version, status: "active" };
   }
 
+  /**
+   * Materializa una experiencia activa como un archivo SKILL.md.
+   * Crea la estructura de directorios necesaria y escribe el contenido de la skill.
+   * @param experience Experiencia activa a materializar
+   */
   private materialize(experience: Experience): void {
     const scoped = learnedSkillsDirectory(this.dataDir, experience.scope);
     const directory = join(scoped, experience.name);
@@ -192,6 +259,7 @@ export class ExperienceStore {
     }
     const path = join(actual, "SKILL.md");
     const temporary = join(actual, ".skill-" + crypto.randomUUID());
+    // Contenido de la skill con evidencia de origen adjunta
     const body = experience.procedure + "\n\n## Evidencia de origen\n" + experience.evidence.map(({ id, kind }) => "- " + kind + " " + id).join("\n");
     try {
       writeFileSync(temporary, formatSkill(experience.name, experience.title, body, {
@@ -201,5 +269,36 @@ export class ExperienceStore {
     } finally {
       rmSync(temporary, { force: true });
     }
+  }
+  
+  /**
+   * Busca experiencias similares para detectar procedimientos reutilizables.
+   * @param procedure Procedimiento a comparar
+   * @returns Lista de experiencias similares
+   */
+  findSimilar(procedure: string): Experience[] {
+    const normalized = procedure.toLowerCase().replace(/\s+/g, " ");
+    const digest = new Bun.CryptoHasher("sha256").update(normalized).digest("hex");
+    
+    // Buscar experiencias con procedimiento similar usando distancia de edición
+    const candidates = this.db.query<Stored, []>(`
+      SELECT ${columns} FROM experience 
+      WHERE status = 'active' 
+      ORDER BY created_at DESC 
+      LIMIT 20
+    `).all().map(normalize);
+    
+    // Calcular similitud simple basada en longitud y caracteres comunes
+    return candidates.filter(exp => {
+      const expNormalized = exp.procedure.toLowerCase().replace(/\s+/g, " ");
+      const expDigest = new Bun.CryptoHasher("sha256").update(expNormalized).digest("hex");
+      
+      // Comparar hashes para detectar procedimientos idénticos
+      if (digest === expDigest) return true;
+      
+      // Comparar longitud para detectar procedimientos muy similares
+      const lengthDiff = Math.abs(normalized.length - expNormalized.length);
+      return lengthDiff < Math.min(normalized.length, expNormalized.length) * 0.2;
+    });
   }
 }

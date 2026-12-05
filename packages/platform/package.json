@@ -2,5 +2,13 @@
   "name": "@scode/platform",
   "private": true,
   "type": "module",
-  "exports": { "./process": "./src/process.ts", "./data-dir": "./src/data-dir.ts" }
+  "exports": {
+    "./process": "./src/process.ts",
+    "./data-dir": "./src/data-dir.ts",
+    "./credentials": "./src/credentials.ts",
+    "./platform": "./src/index.ts"
+  },
+  "dependencies": {
+    "crypto-js": "^4.1.1"
+  }
 }
