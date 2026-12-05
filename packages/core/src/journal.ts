@@ -212,6 +212,14 @@ export class Journal {
   toolState(id: string, effectId: string, state: ToolState, type: string, data: JsonObject = {}) {
     return this.atomic(() => {
       const turn = this.current(id);
+      if (state === "executing") {
+        const conflict = this.get("SELECT 1 FROM tool_effect intended JOIN turn owner ON owner.id=intended.turn_id "
+          + "JOIN session s ON s.id=owner.session_id JOIN session other ON other.workspace_id=s.workspace_id "
+          + "JOIN turn previous ON previous.session_id=other.id JOIN tool_effect pending ON pending.turn_id=previous.id "
+          + "WHERE intended.id=? AND intended.effect IN ('write','process','network') AND pending.id<>intended.id "
+          + "AND pending.effect IN ('write','process','network') AND pending.state IN ('executing','outcome_unknown') LIMIT 1", effectId);
+        if (conflict) throw new Error("Hay otro efecto activo o sin conciliar en este workspace.");
+      }
       if (this.write("UPDATE tool_effect SET state=? WHERE id=? AND turn_id=? AND result IS NULL", state, effectId, id).changes !== 1) {
         throw new Error("Efecto no disponible.");
       }

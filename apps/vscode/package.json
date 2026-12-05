@@ -1,0 +1,46 @@
+{
+  "name": "scode-vscode",
+  "displayName": "SCode",
+  "publisher": "sconejera",
+  "version": "0.1.0",
+  "description": "Trabaja con el motor local SCode desde Visual Studio Code.",
+  "repository": { "type": "git", "url": "https://github.com/sconejera/SCode.git" },
+  "engines": { "vscode": "^1.95.0" },
+  "categories": ["Other"],
+  "extensionKind": ["workspace"],
+  "main": "./dist/extension.cjs",
+  "capabilities": { "untrustedWorkspaces": { "supported": false }, "virtualWorkspaces": false },
+  "scripts": {
+    "build": "bun build src/extension.ts --target=node --format=cjs --external vscode --outfile dist/extension.cjs"
+  },
+  "devDependencies": { "@types/vscode": "1.95.0" },
+  "contributes": {
+    "commands": [
+      { "command": "scode.run", "title": "SCode: ejecutar objetivo" },
+      { "command": "scode.runSelection", "title": "SCode: ejecutar con selección" },
+      { "command": "scode.planSelection", "title": "SCode: planificar con selección" },
+      { "command": "scode.resume", "title": "SCode: reanudar sesión" },
+      { "command": "scode.session", "title": "SCode: abrir sesión" },
+      { "command": "scode.diff", "title": "SCode: comparar archivo activo con Git HEAD" },
+      { "command": "scode.cancel", "title": "SCode: cancelar objetivo activo" }
+    ],
+    "menus": {
+      "editor/context": [
+        { "command": "scode.runSelection", "when": "editorHasSelection && isWorkspaceTrusted", "group": "scode@1" },
+        { "command": "scode.planSelection", "when": "isWorkspaceTrusted", "group": "scode@2" },
+        { "command": "scode.diff", "when": "isWorkspaceTrusted", "group": "scode@3" }
+      ]
+    },
+    "keybindings": [
+      { "command": "scode.run", "key": "ctrl+alt+s", "mac": "cmd+alt+s", "when": "isWorkspaceTrusted" }
+    ],
+    "configuration": {
+      "title": "SCode",
+      "properties": {
+        "scode.executable": { "type": "string", "default": "scode", "scope": "machine", "description": "Ruta del binario SCode instalado en el host de este workspace." },
+        "scode.profile": { "type": "string", "default": "", "scope": "machine", "description": "ID de perfil SCode. Vacío utiliza el perfil predeterminado del motor." },
+        "scode.allow": { "type": "array", "items": { "type": "string" }, "default": [], "scope": "machine", "description": "Herramientas o efectos permitidos en turnos no interactivos del editor. Se muestran antes de cada ejecución." }
+      }
+    }
+  }
+}

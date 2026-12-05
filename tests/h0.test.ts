@@ -30,7 +30,7 @@ test("H0-SQL: guarda el workspace y abre de nuevo el mismo archivo SQLite", () =
   try {
     saved = db.register(root);
     expect(db.register(root)).toEqual(saved);
-    expect(db.inspect()).toEqual({ version: 2, journalMode: "wal", foreignKeys: true });
+    expect(db.inspect()).toEqual({ version: 3, journalMode: "wal", foreignKeys: true });
   } finally {
     db.close();
   }

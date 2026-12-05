@@ -1,0 +1,37 @@
+name: SCode objective
+description: Run an explicitly configured objective with an installed SCode CLI.
+inputs:
+  objective:
+    description: Objective defined by the trusted workflow
+    required: true
+  profile:
+    description: Configured SCode model profile ID
+    required: true
+  allow:
+    description: Comma-separated tool names or effects explicitly allowed
+    default: ""
+  publish:
+    description: none, github-status, or github-check
+    default: none
+  publish-token:
+    description: Explicit scoped publication token, if publication is enabled
+    default: ""
+outputs:
+  status:
+    description: SCode goal status
+    value: ${{ steps.scode.outputs.status }}
+  session:
+    description: Local SCode session ID
+    value: ${{ steps.scode.outputs.session }}
+runs:
+  using: composite
+  steps:
+    - id: scode
+      shell: bash
+      env:
+        SCODE_CI_OBJECTIVE: ${{ inputs.objective }}
+        SCODE_CI_PROFILE: ${{ inputs.profile }}
+        SCODE_CI_ALLOW: ${{ inputs.allow }}
+        SCODE_CI_PUBLISH: ${{ inputs.publish }}
+        SCODE_CI_PUBLISH_TOKEN: ${{ inputs.publish-token }}
+      run: bun "$GITHUB_ACTION_PATH/../run.ts"

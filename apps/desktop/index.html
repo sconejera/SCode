@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SCode</title>
+  <link rel="stylesheet" href="desktop.css">
+  <script defer src="renderer.js"></script>
+</head>
+<body>
+  <header>
+    <div class="identity"><span class="mark" aria-hidden="true">S</span><strong>SCode</strong></div>
+    <button id="workspace" type="button">Abrir workspace</button>
+    <output id="workspace-path" aria-label="Ruta del workspace"></output>
+  </header>
+  <div class="layout">
+    <aside aria-label="Sesiones">
+      <div class="sidebar-title"><h2>Sesiones</h2><button id="new-session" type="button" aria-label="Nueva sesión">+</button></div>
+      <ul id="sessions"></ul>
+      <section id="session-tools" hidden aria-label="Operaciones de sesión">
+        <button id="fork" type="button">Ramificar</button>
+        <label for="checkpoint">Checkpoint</label>
+        <select id="checkpoint"></select>
+        <button id="restore" type="button">Restaurar archivos</button>
+      </section>
+    </aside>
+    <main>
+      <div class="toolbar">
+        <div><h1 id="session-title">Nueva sesión</h1><p id="status" role="status">Listo</p></div>
+        <label>Perfil <select id="profile"></select></label>
+      </div>
+      <section id="results" aria-label="Actividad de la sesión">
+        <p id="empty">Describe el cambio que quieres hacer en este workspace.</p>
+        <ol id="events" aria-label="Eventos"></ol>
+      </section>
+      <form id="composer">
+        <details>
+          <summary>Permisos para este turno</summary>
+          <fieldset class="permissions">
+            <legend>Herramientas autorizadas</legend>
+            <label><input type="checkbox" name="allow" value="apply_patch"> Editar archivos</label>
+            <label><input type="checkbox" name="allow" value="git_status"> Estado de Git</label>
+            <label><input type="checkbox" name="allow" value="git_diff"> Diff de Git</label>
+            <label><input type="checkbox" name="allow" value="run_command"> Ejecutar comando</label>
+            <label><input type="checkbox" name="allow" value="terminal"> Terminal</label>
+            <label><input type="checkbox" name="allow" value="browser"> Navegador visible</label>
+            <label><input type="checkbox" name="allow" value="web_search"> Búsqueda web</label>
+          </fieldset>
+        </details>
+        <label for="objective">Objetivo</label>
+        <textarea id="objective" rows="3" maxlength="16000" required></textarea>
+        <div class="composer-actions">
+          <button id="attachments" type="button">Adjuntar archivos</button>
+          <output id="attachment-paths"></output>
+          <label id="send-media" hidden><input id="send-attachments" type="checkbox"> Enviar medios al perfil</label>
+          <button id="resume-browser" type="button" hidden>Reanudar navegador</button>
+          <button id="cancel" type="button" disabled>Cancelar</button>
+          <button id="submit" type="submit" class="primary">Enviar</button>
+        </div>
+      </form>
+    </main>
+  </div>
+</body>
+</html>

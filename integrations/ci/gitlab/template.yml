@@ -1,0 +1,8 @@
+.scode-objective:
+  when: manual
+  script:
+    - bun "$CI_PROJECT_DIR/integrations/ci/run.ts"
+  artifacts:
+    when: always
+    paths:
+      - scode-ci-result.json

@@ -1,0 +1,19 @@
+<idea-plugin>
+  <id>com.sconejera.scode</id>
+  <name>SCode</name>
+  <vendor url="https://github.com/sconejera/SCode">Sconejera</vendor>
+  <description>Ejecuta objetivos con SCode y revisa planes, sesiones y diffs desde el IDE.</description>
+  <depends>com.intellij.modules.platform</depends>
+  <actions>
+    <group id="SCode.Tools" text="SCode" popup="true">
+      <add-to-group group-id="ToolsMenu" anchor="last"/>
+      <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+      <action id="SCode.Run" class="com.sconejera.scode.Actions$Run" text="Ejecutar objetivo"/>
+      <action id="SCode.Plan" class="com.sconejera.scode.Actions$Plan" text="Planificar con editor"/>
+      <action id="SCode.Resume" class="com.sconejera.scode.Actions$Resume" text="Reanudar sesión"/>
+      <action id="SCode.Sessions" class="com.sconejera.scode.Actions$Sessions" text="Listar sesiones"/>
+      <action id="SCode.Diff" class="com.sconejera.scode.Actions$Diff" text="Comparar con Git HEAD"/>
+      <action id="SCode.Configure" class="com.sconejera.scode.Actions$Configure" text="Configurar cliente"/>
+    </group>
+  </actions>
+</idea-plugin>

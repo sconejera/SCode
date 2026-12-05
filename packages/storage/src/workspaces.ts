@@ -72,6 +72,19 @@ const migrations = [
      value TEXT NOT NULL
    ) STRICT;
    CREATE INDEX checkpoint_effect ON checkpoint_entry(effect_id);`,
+  `CREATE TABLE shared_session (
+     digest TEXT PRIMARY KEY NOT NULL,
+     session_id TEXT NOT NULL REFERENCES session(id) ON DELETE CASCADE,
+     expires_at INTEGER NOT NULL
+   ) STRICT;
+   CREATE TABLE routine (
+     id TEXT PRIMARY KEY NOT NULL,
+     workspace_id TEXT NOT NULL REFERENCES workspace(id),
+     objective TEXT NOT NULL,
+     interval_ms INTEGER NOT NULL,
+     next_due INTEGER NOT NULL
+   ) STRICT;
+   CREATE INDEX routine_due ON routine(workspace_id, next_due);`,
 ];
 
 export function openState(directory: string): WorkspaceStore & { db: Database } {

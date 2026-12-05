@@ -3,6 +3,8 @@ import { dataDirectory } from "@scode/platform/data-dir";
 import { probeTerminal, runWindowsJob, terminalProbeHealthy, windowsJobArgument } from "@scode/platform/process";
 import { openWorkspaceStore } from "@scode/storage";
 import manifest from "../package.json";
+import { developerCommand } from "./developer.ts";
+import { serveCommand } from "./server.ts";
 
 const help = `SCode CLI
 
@@ -10,6 +12,14 @@ const help = `SCode CLI
   scode --version
   scode doctor [--terminal] [--data-dir <ruta>] [--format <formato>]
   scode workspace open <ruta> [--data-dir <ruta>] [--format <formato>]
+  scode profile <list|set|catalog|probe|key> [perfil o archivo]
+  scode run [objetivo] [--profile <id>] [--workspace <ruta>] [--format <formato>]
+  scode resume <sesión> [instrucción] [--profile <id>]
+  scode chat <mensaje> [--profile <id>]
+  scode session <list|export|fork|checkpoints|restore|reconcile> [sesión]
+  scode skill <list|show|install|disable|export> [id o ruta]
+  scode experience <list|search|promote|rollback|helpful|unhelpful> [id]
+  scode serve [--workspace <ruta>] [--profile <id>] [--port <puerto>]
 
 doctor comprueba SQLite. --terminal ejecuta un comando de diagnóstico en una PTY.
 workspace open registra un directorio local en el almacén de SCode.
@@ -68,6 +78,20 @@ async function main(args: string[]): Promise<number> {
   if (args.length === 1 && args[0] === "--version") {
     console.log(manifest.version);
     return 0;
+  }
+  if (["run", "resume", "chat", "profile", "session", "skill", "experience"].includes(args[0] ?? "")) {
+    try { return await developerCommand(args); }
+    catch (error) {
+      console.error(`SCode: ${error instanceof Error ? error.message : String(error)}`);
+      return 1;
+    }
+  }
+  if (args[0] === "serve") {
+    try { return await serveCommand(args.slice(1)); }
+    catch (error) {
+      console.error(`SCode: ${error instanceof Error ? error.message : String(error)}`);
+      return 1;
+    }
   }
 
   const doctor = args[0] === "doctor";
