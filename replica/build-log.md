@@ -46,3 +46,41 @@ Se han implementado y verificado las siguientes características del aprendizaje
 
 1. `packages/extensions/src/experience.ts` - Implementación completa de ExperienceStore
 2. `packages/extensions/src/skills.ts` - Integración de skills aprendidas en SkillLibrary
+
+## 2026-12-05 — Corrección de conexiones y continuidad
+
+**Decisión expresa de Dirección:** ningún proveedor de IA nativo, obligatorio ni preferente. La independencia no justifica eliminar la compatibilidad con proveedores. Bedrock debe ofrecer perfil AWS (SSO o perfil con nombre) y API Key, como en OpenCode. El usuario selecciona credenciales, región, endpoint y modelo.
+
+### Historial verificable en main
+
+| Commit | Alcance |
+|---|---|
+| [`8ddb6f3`](https://github.com/sconejera/SCode/commit/8ddb6f3c24d70a30b3cf852f88ca455c8082d18a) | Avance de Devstral, incluido adaptador nativo de Bedrock introducido por una instrucción incorrecta de ChatGPT. |
+| [`3f21bf5`](https://github.com/sconejera/SCode/commit/3f21bf585712fd0378ab50f19ecf4b9d81b8547d) | Retira el adaptador nativo, registro y dependencias exclusivas. También retiró IAM directo, por lo que se requirió recuperar el acceso configurable. |
+| [`69caad7`](https://github.com/sconejera/SCode/commit/69caad715674e396283aad23de59ad5fdf12befb) | Autenticación HTTP SigV4 opcional con AWS CLI v2 y perfiles existentes, incluidos los de SSO; conserva API Key y protocolos HTTP compatibles. |
+| [`23acc45`](https://github.com/sconejera/SCode/commit/23acc45502aa1b6ab8d5f55daf3df0fc19a3956d) | Asistente numerado de conexión Bedrock con las dos opciones aprobadas. Nuevas claves mediante almacén de secretos del SO y lectura de claves anteriores conservada. |
+
+### Estado y archivos
+
+- Transporte: `packages/providers/src/profile.ts`, `wire.ts`, `index.ts`, `sigv4.ts`. Firma SigV4 solo por elección explícita.
+- CLI: `apps/cli/src/connect.ts`, `profiles.ts`, `developer.ts`, `index.ts`. Comando `scode profile connect amazon-bedrock`. El asistente no sobrescribe perfiles existentes; los demás proveedores conservan configuración JSON.
+- Pruebas preparadas: `tests/providers.test.ts` y `tests/connect.test.ts`.
+- Guía de conexión: [CONEXIONES-PROVEEDORES.md](../docs/CONEXIONES-PROVEEDORES.md).
+- Los dos últimos commits no agregan dependencias ni modifican el motor agéntico. No se realizaron llamadas de inferencia ni se modificaron credenciales o configuraciones externas.
+
+### Verificación pendiente
+
+No se ejecutaron compilación, regresiones ni pruebas reales de conexión de SCode. El funcionamiento de OpenCode en el equipo del propietario no certifica SCode. El asistente es un menú numerado, no una réplica visual exacta del TUI de OpenCode. Runtime y Mantle tienen diferencias de protocolos y catálogo; no afirmar acceso universal a todos los modelos.
+
+Casos para el propietario conforme a AGENTS.md:
+
+- `bun run typecheck`
+- `bun test tests/providers.test.ts tests/connect.test.ts`
+- Comprobar la compilación con `bun run build:cli`.
+- Verificar ambas opciones de conexión, conservación de perfiles existentes y ausencia de regresiones. Realizar inferencia real únicamente con autorización del propietario.
+
+No cambiar estados F/T ni declarar paridad o producción antes de contar con evidencia.
+
+### Regla de continuidad aprobada por Dirección
+
+No agregar ni exigir requisitos, funcionalidades, dependencias o tareas no solicitadas. Las sugerencias deben permanecer como propuestas hasta la aprobación expresa del propietario, incluso al redactar instrucciones para otros agentes. Mantener la bitácora acumulativa y respetar los cambios válidos existentes. Véase AGENTS.md §5.

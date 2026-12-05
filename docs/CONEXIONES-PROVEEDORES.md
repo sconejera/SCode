@@ -45,3 +45,12 @@ La firma HTTP utiliza las credenciales temporales del perfil seleccionado. No ca
 Referencias: https://docs.aws.amazon.com/bedrock/latest/userguide/inference-chat-completions.html y https://docs.aws.amazon.com/cli/latest/reference/configure/export-credentials.html.
 
 Validación pendiente: typecheck, pruebas locales de proveedores y prueba explícita por el propietario con cada tipo de credencial. No se realizaron llamadas de inferencia.
+
+
+## Decisión de continuidad y trazabilidad (2026-12-05)
+
+Los avances de `69caad7` (autenticación configurable) y `23acc45` (asistente de conexión) quedan documentados en [la bitácora](../replica/build-log.md). Mantener ambos métodos de conexión, API Key y perfil AWS/SSO, sin proveedores nativos, obligatorios ni preferentes. Preservar los protocolos y perfiles configurados por el usuario.
+
+No agregar ni imponer requisitos nuevos, eliminar conexiones, ni encargar modificaciones fuera del alcance pedido. Las mejoras se pueden sugerir, pero requieren aprobación expresa del propietario antes de incorporarse a una orden de trabajo o ejecutarse. Aplicar [AGENTS.md §5](../AGENTS.md).
+
+La verificación técnica continúa pendiente; no confundir la existencia de código y casos de prueba con resultados ejecutados.

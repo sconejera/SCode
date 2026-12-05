@@ -26,3 +26,20 @@ Aplicar [CONTROL-PARIDAD-Y-SKILLS.md](replica/CONTROL-PARIDAD-Y-SKILLS.md) antes
 
 ## 4. Decisiones vigentes de producto
 Leer [especificación integral SCode CLI](replica/SCODE-CLI-ESPECIFICACION.md), [ampliaciones](replica/AMPLIACIONES-SCODE-CLI.md) y [orden general](INSTRUCCION-GENERAL-CODEX.md). Bun es runtime principal; CLI independiente; motor orientado a objetivos con ciclo equivalente a Claude Code, multimodelo, skills experienciales, adjuntos y navegador visible. Estas decisiones prevalecen sobre propuestas técnicas anteriores; no cambian las reglas de autorización ni responsabilidades. La orden general queda preparada, no enviada.
+
+
+## 5. Regla obligatoria de Dirección: alcance, autorización y continuidad — 2026-12-05
+
+Aplica a todos los asistentes, implementadores, subagentes, revisores y órdenes de trabajo de SCode.
+
+- Ejecutar exactamente lo solicitado por el propietario. La autonomía de ejecución no autoriza cambiar objetivos, arquitectura, tecnologías, funcionalidades ni alcance.
+- **Prohibido agregar, imponer, solicitar como obligatorio o delegar requisitos, funcionalidades, dependencias, restricciones, configuraciones o tareas que el propietario no haya pedido o aprobado.** No introducirlos indirectamente mediante prompts, órdenes de trabajo, planes de implementación, criterios de aceptación o instrucciones a otros agentes.
+- Se pueden sugerir mejoras, indicando por qué serían útiles, su alcance y posibles costos o consecuencias. Mantenerlas separadas del trabajo autorizado. **Esperar siempre la aprobación expresa del propietario antes de implementarlas, convertirlas en requisitos o encomendar su ejecución.** Una recomendación de auditoría no equivale a autorización.
+- No alterar funcionalidades válidas para corregir otra. Si un hallazgo contradice una decisión aprobada, informar la contradicción y no modificar esa decisión. No consumir recursos pagados ni modificar credenciales o infraestructura por iniciativa propia.
+- Antes de editar, comprobar rama, HEAD, estado local y diferencias con el remoto. Conservar el trabajo existente, incluido el no confirmado. No revertir indiscriminadamente, sobrescribir avances ajenos, usar reset destructivo o force push ni crear ramas o respaldos no solicitados. Registrar cada cambio autorizado y su evidencia en la bitácora, sin reemplazar entradas anteriores.
+
+### Independencia y acceso a proveedores
+
+- Ningún proveedor de IA nativo, obligatorio o preferente. El usuario agrega sus cuentas, credenciales y modelos. Conservar la interoperabilidad mediante adaptadores de protocolo y mecanismos de autenticación configurables.
+- Amazon Bedrock debe poder conectarse mediante **perfil AWS (SSO o perfil con nombre)** y **Bedrock API Key**, como en el flujo de OpenCode. No reincorporar el SDK/adaptador de inferencia nativo retirado ni eliminar los métodos de acceso configurables. No imponer cuenta, región, endpoint ni modelo.
+- Antes de intervenir en conexiones, consultar [documentación de proveedores](docs/CONEXIONES-PROVEEDORES.md) y la [bitácora](replica/build-log.md). Preservar los avances de `69caad7` y `23acc45`; cualquier corrección posterior debe respetar el alcance autorizado y verificar regresiones. No declarar compatibilidad completa sin pruebas.
