@@ -1,0 +1,6 @@
+{
+  "name": "@scode/storage",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/workspaces.ts" }
+}

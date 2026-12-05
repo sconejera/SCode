@@ -1,0 +1,16 @@
+{
+  "name": "scode-workspace",
+  "private": true,
+  "packageManager": "bun@1.4.5",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "scode": "bun apps/cli/src/index.ts",
+    "typecheck": "bun run --bun tsc --noEmit",
+    "build:cli": "bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig apps/cli/src/index.ts --outfile dist/scode",
+    "test:h0": "bun test tests/h0.test.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "5.9.3"
+  }
+}

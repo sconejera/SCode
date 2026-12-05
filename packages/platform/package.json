@@ -1,0 +1,6 @@
+{
+  "name": "@scode/platform",
+  "private": true,
+  "type": "module",
+  "exports": { "./process": "./src/process.ts", "./data-dir": "./src/data-dir.ts" }
+}

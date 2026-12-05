@@ -1,0 +1,150 @@
+import { afterEach, expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
+import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { runPiped, startTerminal } from "../packages/platform/src/process.ts";
+import { openWorkspaceStore, type Workspace } from "../packages/storage/src/workspaces.ts";
+
+const temporary: string[] = [];
+const fixture = join(import.meta.dir, "fixtures", "process.ts");
+const cli = join(import.meta.dir, "..", "apps", "cli", "src", "index.ts");
+
+function temp(): string {
+  const path = mkdtempSync(join(tmpdir(), "scode-h0-"));
+  temporary.push(path);
+  return path;
+}
+
+afterEach(() => {
+  for (const path of temporary.splice(0)) rmSync(path, { recursive: true, force: true });
+});
+
+test("H0-SQL: guarda el workspace y abre de nuevo el mismo archivo SQLite", () => {
+  const directory = temp();
+  const root = join(directory, "proyecto ñ con espacios");
+  mkdirSync(root);
+  const db = openWorkspaceStore(directory);
+  let saved: Workspace;
+  try {
+    saved = db.register(root);
+    expect(db.register(root)).toEqual(saved);
+    expect(db.inspect()).toEqual({ version: 1, journalMode: "wal", foreignKeys: true });
+  } finally {
+    db.close();
+  }
+  const reopened = openWorkspaceStore(directory);
+  try {
+    expect(reopened.get(saved.id)).toEqual(saved);
+  } finally {
+    reopened.close();
+  }
+});
+
+test("H0-SQL: rechaza una versión futura sin cambiarla", () => {
+  const directory = temp();
+  const path = join(directory, "state.sqlite");
+  const future = new Database(path);
+  future.exec("PRAGMA user_version = 5");
+  future.close();
+  expect(() => openWorkspaceStore(directory)).toThrow("Versión de base de datos incompatible: 5");
+  const reopened = new Database(path, { readonly: true });
+  try {
+    expect(reopened.query("PRAGMA user_version").get()).toEqual({ user_version: 5 });
+  } finally {
+    reopened.close();
+  }
+});
+
+test("H0-CLI: salida estructurada y error de argumento en canales distintos", async () => {
+  const cwd = temp();
+  const call = (...args: string[]) => runPiped({
+    argv: [process.execPath, "--no-env-file", cli, ...args], cwd, timeoutMs: 5000, maxOutputBytes: 8192,
+  });
+  const diagnosed = await call("doctor", "--format", "ndjson", "--data-dir", cwd);
+  expect(diagnosed.exitCode).toBe(0);
+  expect(diagnosed.stderr).toBe("");
+  expect(diagnosed.stdout.trim().split(/\r?\n/)).toHaveLength(1);
+  expect(JSON.parse(diagnosed.stdout)).toMatchObject({
+    schemaVersion: 1, type: "doctor.result", data: { healthy: true, standalone: false },
+  });
+  const invalid = await call("doctor", "--format", "yaml");
+  expect(invalid.exitCode).toBe(2);
+  expect(invalid.stdout).toBe("");
+  expect(invalid.stderr).toContain("--format requiere");
+});
+
+test("H0-PIPE: stdin Unicode, stdout, stderr y código se mantienen separados", async () => {
+  const result = await runPiped({
+    argv: [process.execPath, fixture, "pipe"], cwd: temp(), timeoutMs: 5000,
+    maxOutputBytes: 4096, stdin: "entrada ñ",
+  });
+  expect(result).toMatchObject({ exitCode: 7, stopReason: null, termination: "none" });
+  expect(result.stdout.trim()).toBe("stdout entrada ñ");
+  expect(result.stderr.trim()).toBe("stderr á");
+});
+
+test("H0-PIPE: impone timeout y presupuesto de salida", async () => {
+  const cwd = temp();
+  const timedOut = await runPiped({
+    argv: [process.execPath, fixture, "wait"], cwd, timeoutMs: 250, maxOutputBytes: 4096,
+  });
+  expect(timedOut.stopReason).toBe("timeout");
+  const truncated = await runPiped({
+    argv: [process.execPath, fixture, "overflow"], cwd, timeoutMs: 5000, maxOutputBytes: 1024,
+  });
+  expect(truncated.stopReason).toBe("output_limit");
+  expect(Buffer.byteLength(truncated.stdout + truncated.stderr)).toBeLessThanOrEqual(1024);
+}, 10000);
+
+test("H0-TREE / RC-05: cancelar la PTY detiene un descendiente ordinario", async () => {
+  const cwd = temp();
+  const marker = join(cwd, "survived.txt");
+  const ready = Promise.withResolvers<void>();
+  let output = "";
+  const terminal = startTerminal({
+    argv: [process.execPath, fixture, "tree", marker], cwd, cols: 80, rows: 24, timeoutMs: 6500,
+    onData(data) {
+      output += Buffer.from(data).toString();
+      if (/child:\d+/.test(output)) ready.resolve();
+    },
+  });
+  try {
+    await Promise.race([ready.promise, terminal.finished.then(() => { throw new Error("No inició el descendiente."); })]);
+    terminal.cancel();
+    expect(await terminal.finished).toMatchObject({ stopReason: "aborted", termination: "tree_requested" });
+    await Bun.sleep(3700);
+    expect(await Bun.file(marker).exists()).toBe(false);
+  } finally {
+    terminal.cancel();
+    await terminal.finished;
+  }
+}, 12000);
+
+test("H0-PTY: entrada, texto VT, resize y Ctrl+C", async () => {
+  const decoder = new TextDecoder();
+  let output = "";
+  const terminal = startTerminal({
+    argv: [process.execPath, fixture, "pty"], cwd: temp(), cols: 80, rows: 24, timeoutMs: 6500,
+    onData(data) { output += decoder.decode(data, { stream: true }); },
+  });
+  async function observe(pattern: RegExp, refresh?: () => void) {
+    for (let attempt = 0; attempt < 60; attempt++) {
+      if (pattern.test(output)) return;
+      refresh?.();
+      await Bun.sleep(40);
+    }
+    throw new Error(`Salida faltante ${pattern}: ${JSON.stringify(output)}`);
+  }
+  try {
+    await observe(/\x1b\[32mREADY ñ/);
+    terminal.resize(100, 30);
+    await observe(/SIZE=100x30/, () => terminal.write("r"));
+    terminal.write("\x03");
+    expect(await terminal.finished).toMatchObject({ exitCode: 130, stopReason: null });
+    expect(output).toContain("CONTROL_C");
+  } finally {
+    terminal.cancel();
+    await terminal.finished;
+  }
+}, 11000);

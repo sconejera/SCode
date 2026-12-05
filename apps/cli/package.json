@@ -1,0 +1,12 @@
+{
+  "name": "@sconejera/scode",
+  "version": "0.1.0-dev.0",
+  "private": true,
+  "type": "module",
+  "bin": { "scode": "./src/index.ts" },
+  "engines": { "bun": "1.4.5" },
+  "dependencies": {
+    "@scode/platform": "workspace:*",
+    "@scode/storage": "workspace:*"
+  }
+}

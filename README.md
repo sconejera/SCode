@@ -2,11 +2,11 @@
 
 Agente de ingeniería de software orientado a objetivos, CLI-first, multimodelo y multiagente, con motor propio TypeScript/Bun y Desktop opcional. La meta es paridad funcional verificable con Claude Code, con APIs de modelos configurables y detección de herramientas por modelo. No depende de Claude Code, OpenCode u otro agente como motor.
 
-**Estado:** investigación y especificación. Las matrices registran 117 requisitos y 117 casos de aceptación. Ninguno está aprobado como paridad del producto. La referencia provisional de CLI es Claude Code v2.1.337; cada otra superficie necesita su propia evidencia y línea base.
+**Estado:** implementación iniciada con el bloque interno H0. Las matrices registran 117 requisitos y 117 casos de aceptación. La referencia documental de CLI es Claude Code v2.1.337. Cada superficie requiere su propia evidencia antes de acreditar paridad.
 
 ## Empezar
 
-0. [Especificación integral vigente y diagramas](replica/SCODE-CLI-ESPECIFICACION.md), [ampliaciones y aceptación](replica/AMPLIACIONES-SCODE-CLI.md) y [orden general para Codex (no enviada)](INSTRUCCION-GENERAL-CODEX.md).
+0. [Especificación integral vigente y diagramas](replica/SCODE-CLI-ESPECIFICACION.md), [ampliaciones y aceptación](replica/AMPLIACIONES-SCODE-CLI.md) y [OT-SCODE-002](INSTRUCCION-GENERAL-CODEX.md).
 1. [Reglas de trabajo y responsabilidades](AGENTS.md)
 2. [Plan y checklist](CHECKLIST.md)
 3. [Instrucciones para la implementación](INSTRUCCIONES.md)
@@ -38,4 +38,4 @@ Los dos ZIP históricos y la carpeta ws/ de Cue se retiraron de main para evitar
 - [Contrato operativo del motor](replica/runtime-contract.md)
 - [Precedencia de skills y control de paridad](replica/CONTROL-PARIDAD-Y-SKILLS.md)
 
-Estos documentos preparan la implementación real; no representan código ejecutable ni autorización de inicio. La matriz original permanece intacta.
+[Bitácora de H0 y comandos de aceptación](replica/build-log.md#2026-12-04--ot-scode-002-h0-cli-sqlite-y-procesos).
