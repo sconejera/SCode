@@ -1,7 +1,8 @@
 import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { evidence, listModels, probeTools, validateProfile, type Capability, type ProviderProfile } from "../../../packages/providers/src/index.ts";
-import { getCredential, setCredential } from "../../../packages/platform/src/credentials.ts";
+import { getCredential } from "../../../packages/platform/src/credentials.ts";
+import { connectProfile } from "./connect.ts";
 
 export const keyService = "SCode.ModelProfiles";
 const maxConfig = 1024 * 1024;
@@ -40,11 +41,25 @@ export function selectProfile(directory: string, id: string | undefined) {
 
 export async function profileSecret(profile: ProviderProfile): Promise<string | undefined> {
   if (!profile.credential) return undefined;
-  return process.env[profile.credential] || await getCredential(profile.credential) || undefined;
+  const configured = process.env[profile.credential];
+  if (configured) return configured;
+  // Preserve access to previously stored credentials; new keys use the OS secret store.
+  let stored: string | null | undefined;
+  try { stored = await Bun.secrets.get({ service: keyService, name: profile.credential }); } catch { /* Older stores remain readable. */ }
+  return stored || await getCredential(profile.credential) || undefined;
 }
 
 export async function profileCommand(directory: string, [action, id, ...extra]: string[], signal: AbortSignal) {
   if (action === "list") return profiles(directory);
+  if (action === "connect") {
+    if (extra.length) throw new Error("Uso: scode profile connect [amazon-bedrock].");
+    const connected = await connectProfile(id, profiles(directory).map(item => item.id), signal);
+    if (connected.secret !== undefined) {
+      await Bun.secrets.set({ service: keyService, name: connected.profile.credential!, value: connected.secret, persist: "local" });
+    }
+    saveProfile(directory, connected.profile);
+    return connected.profile;
+  }
   if (action === "set") {
     if (!id) throw new Error("Uso: scode profile set <archivo JSON>.");
     const file = lstatSync(id);
@@ -72,7 +87,7 @@ export async function profileCommand(directory: string, [action, id, ...extra]: 
       const value = new TextDecoder().decode(bytes).trim();
       if (!value || /\s/.test(value)) throw new Error("Credencial vacía o inválida.");
       if (process.env[profile.credential]) throw new Error("Retira la variable del proceso para usar el almacén local.");
-      await setCredential(profile.credential, value);
+      await Bun.secrets.set({ service: keyService, name: profile.credential, value, persist: "local" });
       saveProfile(directory, { ...profile, credentialRevision: crypto.randomUUID(), capabilities: {} });
       return { id: profile.id, stored: true };
     } finally { bytes.fill(0); }

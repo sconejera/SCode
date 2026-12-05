@@ -77,6 +77,7 @@ export async function runCommand(args: string[], client?: CommandClient) {
   const signal = client?.signal ?? signals.signal;
   try {
     if (command === "profile") {
+      if (positionals[0] === "connect" && (client || format !== "text")) throw new Error("La conexión interactiva requiere la terminal local y formato text.");
       emit("profile." + positionals[0], await profileCommand(directory, positionals, signal));
       return 0;
     }

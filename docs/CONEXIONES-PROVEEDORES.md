@@ -2,6 +2,12 @@
 
 SCode no asigna cuentas ni modelos por proveedor. El usuario configura ID, protocolo, URL, modelo y autenticación. Los adaptadores de protocolo existentes siguen disponibles. No hay SDK de inferencia de AWS incluido ni llamadas automáticas para iniciar sesión.
 
+## Asistente de conexión
+
+Ejecuta `scode profile connect` y selecciona Amazon Bedrock, o usa directamente `scode profile connect amazon-bedrock`. El asistente ofrece **Perfil AWS (SSO o perfil con nombre)** y **Bedrock API Key**. Elige región, endpoint, protocolo e ID del modelo. Para SSO, selecciona un perfil AWS CLI existente y, si quieres, inicia sesión SSO desde el asistente. Para API Key, indica una variable de entorno o introduce la clave oculta; esta última requiere que el almacén de secretos del sistema operativo (Bun.secrets) esté disponible. No hay fallback de escritura a un almacén menos seguro. Los perfiles existentes no se sobrescriben; el comando no realiza inferencia ni elige proveedores automáticamente.
+
+Los demás proveedores conservan el perfil JSON configurable. El asistente es una interfaz de terminal numerada, no una réplica gráfica del selector TUI de OpenCode.
+
 ## Amazon Bedrock por API key
 
 Configurar un perfil mediante `scode profile set <archivo.json>`, usando un protocolo compatible, por ejemplo:

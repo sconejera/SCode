@@ -13,6 +13,7 @@ const help = `SCode CLI
   scode doctor [--terminal] [--data-dir <ruta>] [--format <formato>]
   scode workspace open <ruta> [--data-dir <ruta>] [--format <formato>]
   scode profile <list|set|catalog|probe|key> [perfil o archivo]
+  scode profile connect [amazon-bedrock]
   scode run [objetivo] [--profile <id>] [--workspace <ruta>] [--format <formato>]
   scode resume <sesión> [instrucción] [--profile <id>]
   scode chat <mensaje> [--profile <id>]
