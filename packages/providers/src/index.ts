@@ -20,7 +20,7 @@ export function createAdapter(input: ProviderProfile, secret?: string): ModelAda
   }
 }
 
-export async function listModels(input: Pick<ProviderProfile, "id" | "protocol" | "endpoint" | "credential">, secret: string | undefined, signal: AbortSignal) {
+export async function listModels(input: Pick<ProviderProfile, "id" | "protocol" | "endpoint" | "credential" | "authentication">, secret: string | undefined, signal: AbortSignal) {
   const profile = validateProfile({ ...input, model: "catalog", maxOutputTokens: 1, contextTokens: undefined });
   const models = new Map<string, { id: string; label: string }>();
   let cursor: string | undefined;

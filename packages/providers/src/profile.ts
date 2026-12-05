@@ -14,12 +14,15 @@ export type CapabilityEvidence = {
   fingerprint: string;
 };
 
+export type SignedAuthentication = { type: "sigv4"; profile: string; region: string; service: string };
+
 export type ProviderProfile = {
   id: string;
   protocol: Protocol;
   endpoint: string;
   model: string;
   credential?: string;
+  authentication?: SignedAuthentication;
   credentialRevision?: string;
   maxOutputTokens: number;
   contextTokens?: number;
@@ -67,6 +70,7 @@ function rate(value: unknown, label: string): number | undefined {
 export const profileFingerprint = (profile: ProviderProfile): string => JSON.stringify([
   profile.id, profile.protocol, profile.endpoint, profile.model, profile.credential ?? null, profile.credentialRevision ?? null,
   profile.chatTokenLimit ?? null, profile.chatUsage ?? null,
+  ...(profile.authentication ? [profile.authentication.type, profile.authentication.profile, profile.authentication.region, profile.authentication.service] : []),
 ]);
 
 function localHost(url: URL): boolean {
@@ -92,6 +96,19 @@ export function validateProfile(input: unknown): ProviderProfile {
   if (credential !== undefined && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(credential)) {
     throw new ProviderError("La credencial debe ser una referencia de entorno.", "profile");
   }
+  let authentication: SignedAuthentication | undefined;
+  if (source.authentication !== undefined) {
+    const auth = record(source.authentication);
+    if (!auth || auth.type !== "sigv4") throw new ProviderError("Método de autenticación no admitido.", "profile");
+    const account = validString(auth.profile, "authentication.profile");
+    const region = validString(auth.region, "authentication.region");
+    const service = validString(auth.service, "authentication.service");
+    if (account.startsWith("-") || !/^[a-z0-9-]+$/.test(region) || !/^[a-z0-9-]+$/.test(service) ||
+      endpoint.protocol !== "https:" || credential !== undefined) {
+      throw new ProviderError("La firma SigV4 exige HTTPS, perfil, región y servicio explícitos, sin clave API simultánea.", "profile");
+    }
+    authentication = { type: "sigv4", profile: account, region, service };
+  }
   const credentialRevision = source.credentialRevision === undefined ? undefined : validString(source.credentialRevision, "credentialRevision");
   const maxOutputTokens = positiveInteger(source.maxOutputTokens, "maxOutputTokens");
   const contextTokens = source.contextTokens === undefined ? undefined : positiveInteger(source.contextTokens, "contextTokens");
@@ -106,6 +123,7 @@ export function validateProfile(input: unknown): ProviderProfile {
   }
   const profile: ProviderProfile = {
     id, protocol, endpoint: endpoint.href.replace(/\/+$/, ""), model, credential, credentialRevision, maxOutputTokens, contextTokens,
+    ...(authentication ? { authentication } : {}),
     chatTokenLimit: source.chatTokenLimit, chatUsage: source.chatUsage,
     inputUsdPerMillion: rate(source.inputUsdPerMillion, "inputUsdPerMillion"),
     outputUsdPerMillion: rate(source.outputUsdPerMillion, "outputUsdPerMillion"),

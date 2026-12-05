@@ -161,3 +161,27 @@ test("Anthropic accumulates tool input deltas and replays failed results with th
     expect(second.at(-1)?.type).toBe("end");
   } finally { await server.stop(true); }
 });
+
+test("Los perfiles firmados son optativos, sin proveedor ni credencial API implícitos", () => {
+  const base = { id: "custom", protocol: "openai-chat", endpoint: "https://example.com/v1", model: "selected", maxOutputTokens: 64 };
+  const auth = { type: "sigv4", profile: "work", region: "us-east-2", service: "bedrock" };
+  const signed = validateProfile({ ...base, authentication: auth });
+  expect(signed.authentication).toEqual(auth);
+  expect(validateProfile(base).authentication).toBeUndefined();
+  expect(() => validateProfile({ ...base, authentication: auth, credential: "API_KEY" })).toThrow();
+  expect(() => validateProfile({ ...base, endpoint: "http://127.0.0.1:9999", authentication: auth })).toThrow();
+  signed.capabilities = { tools: evidence(signed, "declared", "fixture") };
+  expect(hasCapability({ ...signed, authentication: { ...signed.authentication!, profile: "other" } }, "tools")).toBeFalse();
+});
+
+test("Una clave API explícita se transmite al endpoint compatible elegido", async () => {
+  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(request) {
+    expect(request.headers.get("authorization")).toBe("Bearer fixture-key");
+    expect(new URL(request.url).pathname).toBe("/v1/chat/completions");
+    return stream("sse", chat({ content: "ok" }, "stop"), "[DONE]");
+  } });
+  try {
+    const profile = validateProfile({ id: "custom", protocol: "openai-chat", endpoint: server.url.href + "v1", model: "fixture", credential: "FIXTURE_API_KEY", maxOutputTokens: 64 });
+    expect((await collect(createAdapter(profile, "fixture-key").stream([user], [], new AbortController().signal))).at(-1)).toEqual({ type: "end", reason: "stop" });
+  } finally { await server.stop(true); }
+});

@@ -1,5 +1,6 @@
 import type { Json, JsonObject, ModelDelta, ToolCall } from "../../core/src/contracts.ts";
 import { ProviderError, record, type ProviderProfile } from "./profile.ts";
+import { authenticateSignedRequest } from "./sigv4.ts";
 
 const maxFrame = 2_000_000;
 const maxStream = 32_000_000;
@@ -64,10 +65,14 @@ export async function send(profile: ProviderProfile, secret: string | undefined,
   } else if (secret) {
     headers.set("authorization", `Bearer ${secret}`);
   }
+  const url = new URL(`${profile.endpoint}/${path}`);
+  const method = body ? "POST" : "GET";
+  const payload = body ? JSON.stringify(body) : undefined;
+  if (profile.authentication) await authenticateSignedRequest(url, method, headers, payload ?? "", profile.authentication, signal);
   let response: Response;
   try {
-    response = await fetch(`${profile.endpoint}/${path}`, {
-      headers, method: body ? "POST" : "GET", body: body ? JSON.stringify(body) : undefined, redirect: "error",
+    response = await fetch(url, {
+      headers, method, body: payload, redirect: "error",
       signal: AbortSignal.any([signal, AbortSignal.timeout(120_000)]),
     });
   } catch {
