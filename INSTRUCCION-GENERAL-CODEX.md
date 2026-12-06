@@ -51,3 +51,5 @@ Codex prepara las pruebas y entrega comandos de ejecución; la Dot audita y Seba
 - Una rama main y entrega de la implementación en una sesión. No cerrar la aceptación funcional hasta que las pruebas del propietario aporten evidencia.
 
 **Pantalla inicial:** mostrar el nombre SCODE en arte ASCII de gran tamaño, centrado sobre el cuadro de conversación, siguiendo el concepto original de la pantalla de inicio inspirado en OpenCode. Debe ser texto monoespaciado dibujado por la TUI, no una imagen, una pantalla web ni un programa separado. El encabezado forma parte de la misma interfaz interactiva.
+
+**Atajos de la TUI:** `Shift+Tab` cambia el agente/perfil activo entre Build, Plan, Orquestador y los perfiles personalizados, mostrando la selección en la misma interfaz y conservando la sesión. `Ctrl+P` abre la paleta interactiva y buscable de comandos para seleccionar y ejecutar las funciones existentes del cliente. Ambos atajos deben funcionar desde la interfaz de terminal, sin iniciar otro cliente ni exigir comandos externos.

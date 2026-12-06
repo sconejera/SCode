@@ -1,5 +1,8 @@
 # Completadas features de aprendizaje experiencial
 
+## 2026-12-06 — Atajos de la TUI solicitados por Dirección
+Shift+Tab para cambiar agente/perfil; Ctrl+P para abrir la paleta de comandos. Requisito documentado; implementación y pruebas pendientes.
+
 ## 2026-12-06 — Ratificación del cliente agéntico
 Objetivo como ciclo central, elección de modelos por el usuario para cada subagente, conexiones globales API Key/Auth0/SSO según proveedor y pantalla inicial SCODE en arte ASCII. Se corrigen las matrices de requisitos incompatibles. Documentación únicamente; código y pruebas pendientes.
 

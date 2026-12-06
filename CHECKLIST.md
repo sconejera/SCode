@@ -15,3 +15,4 @@ Consultar [OT única](INSTRUCCION-GENERAL-CODEX.md) y [AGENTS.md](AGENTS.md). La
 - [ ] Ajustes globales y conexiones desde la TUI: API Key, Auth0 o SSO cuando el proveedor lo admita; reutilización entre perfiles/proyectos, sin editar JSON para uso normal.
 
 - [ ] La pantalla inicial de `scode` muestra el título SCODE en arte ASCII sobre el cuadro de conversación, dentro de la misma TUI.
+- [ ] `Shift+Tab` cambia el agente/perfil activo sin perder la sesión; `Ctrl+P` abre la paleta buscable y ejecuta el comando seleccionado.
