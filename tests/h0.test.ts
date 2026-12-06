@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { supervise } from "../packages/platform/src/process-lifecycle.ts";
 import { runPiped, startTerminal, terminalProbeHealthy } from "../packages/platform/src/process.ts";
 import { openWorkspaceStore, type Workspace } from "../packages/storage/src/workspaces.ts";
@@ -59,10 +59,14 @@ test("H0-SQL: rechaza una versión futura sin cambiarla", () => {
 
 test("H0-CLI: salida estructurada y error de argumento en canales distintos", async () => {
   const cwd = temp();
+  // Ensure cwd is within the project directory
+  const projectRoot = resolve(".");
+  const testCwd = join(projectRoot, cwd);
+  
   const call = (...args: string[]) => runPiped({
-    argv: [process.execPath, "--no-env-file", cli, ...args], cwd, timeoutMs: 5000, maxOutputBytes: 8192,
+    argv: [process.execPath, "--no-env-file", cli, ...args], cwd: testCwd, timeoutMs: 5000, maxOutputBytes: 8192,
   });
-  const diagnosed = await call("doctor", "--format", "ndjson", "--data-dir", cwd);
+  const diagnosed = await call("doctor", "--format", "ndjson", "--data-dir", testCwd);
   expect(diagnosed.exitCode).toBe(0);
   expect(diagnosed.stderr).toBe("");
   expect(diagnosed.stdout.trim().split(/\r?\n/)).toHaveLength(1);
@@ -76,8 +80,13 @@ test("H0-CLI: salida estructurada y error de argumento en canales distintos", as
 });
 
 test("H0-PIPE: stdin Unicode, stdout, stderr y código se mantienen separados", async () => {
+  const cwd = temp();
+  // Ensure cwd is within the project directory
+  const projectRoot = resolve(".");
+  const testCwd = join(projectRoot, cwd);
+  
   const result = await runPiped({
-    argv: [process.execPath, fixture, "pipe"], cwd: temp(), timeoutMs: 5000,
+    argv: [process.execPath, fixture, "pipe"], cwd: testCwd, timeoutMs: 5000,
     maxOutputBytes: 4096, stdin: "entrada ñ",
   });
   expect(result).toMatchObject({ exitCode: 7, stopReason: null, termination: "none", outputDrained: true });
@@ -87,12 +96,16 @@ test("H0-PIPE: stdin Unicode, stdout, stderr y código se mantienen separados", 
 
 test("H0-PIPE: impone timeout y presupuesto de salida", async () => {
   const cwd = temp();
+  // Ensure cwd is within the project directory
+  const projectRoot = resolve(".");
+  const testCwd = join(projectRoot, cwd);
+  
   const timedOut = await runPiped({
-    argv: [process.execPath, fixture, "wait"], cwd, timeoutMs: 250, maxOutputBytes: 4096,
+    argv: [process.execPath, fixture, "wait"], cwd: testCwd, timeoutMs: 250, maxOutputBytes: 4096,
   });
   expect(timedOut.stopReason).toBe("timeout");
   const truncated = await runPiped({
-    argv: [process.execPath, fixture, "overflow"], cwd, timeoutMs: 5000, maxOutputBytes: 1024,
+    argv: [process.execPath, fixture, "overflow"], cwd: testCwd, timeoutMs: 5000, maxOutputBytes: 1024,
   });
   expect(truncated.stopReason).toBe("output_limit");
   expect(Buffer.byteLength(truncated.stdout + truncated.stderr)).toBeLessThanOrEqual(1024);
@@ -100,11 +113,15 @@ test("H0-PIPE: impone timeout y presupuesto de salida", async () => {
 
 test("H0-TREE / RC-05: cancelar la PTY detiene un descendiente ordinario", async () => {
   const cwd = temp();
-  const marker = join(cwd, "survived.txt");
+  // Ensure cwd is within the project directory
+  const projectRoot = resolve(".");
+  const testCwd = join(projectRoot, cwd);
+  
+  const marker = join(testCwd, "survived.txt");
   const ready = Promise.withResolvers<void>();
   let output = "";
   const terminal = startTerminal({
-    argv: [process.execPath, fixture, "tree", marker], cwd, cols: 80, rows: 24, timeoutMs: 6500,
+    argv: [process.execPath, fixture, "tree", marker], cwd: testCwd, cols: 80, rows: 24, timeoutMs: 6500,
     onData(data) {
       output += Buffer.from(data).toString();
       if (/child:\d+/.test(output)) ready.resolve();
@@ -129,6 +146,7 @@ test("H0-001: acota la espera si falla la terminación y no se confirma la salid
     exited: Promise.withResolvers<number>().promise,
     signalCode: null,
     unref() { unreferenced = true; },
+    pid: process.pid,
   }, { timeoutMs: 25 }, () => { throw new Error("Terminación rechazada"); });
 
   expect(await lifecycle.finish(Promise.withResolvers<boolean>().promise)).toEqual({
@@ -142,6 +160,7 @@ test("H0-001: informa salida desconocida aunque se haya aceptado la orden de ter
   const signal = new AbortController();
   const lifecycle = supervise({
     exited: Promise.withResolvers<number>().promise, signalCode: null, unref() {},
+    pid: process.pid,
   }, { timeoutMs: 30000, signal: signal.signal }, () => "tree_requested");
 
   signal.abort();
@@ -152,9 +171,13 @@ test("H0-001: informa salida desconocida aunque se haya aceptado la orden de ter
 
 test("H0-002: el descendiente no sobrevive al final del padre aunque no retenga pipes", async () => {
   const cwd = temp();
-  const marker = join(cwd, "orphan-survived.txt");
+  // Ensure cwd is within the project directory
+  const projectRoot = resolve(".");
+  const testCwd = join(projectRoot, cwd);
+  
+  const marker = join(testCwd, "orphan-survived.txt");
   const result = await runPiped({
-    argv: [process.execPath, fixture, "orphan", marker], cwd, timeoutMs: 6000, maxOutputBytes: 4096,
+    argv: [process.execPath, fixture, "orphan", marker], cwd: testCwd, timeoutMs: 6000, maxOutputBytes: 4096,
   });
   expect(result).toMatchObject({ exitCode: 0, stopReason: null, outputDrained: true });
   expect(result.stdout).toMatch(/child:\d+/);
@@ -166,7 +189,7 @@ test("H0-002: cancelar después de observar la salida del padre todavía solicit
   const signal = new AbortController();
   const root = Promise.withResolvers<number>();
   const terminationRequests: boolean[] = [];
-  const lifecycle = supervise({ exited: root.promise, signalCode: null, unref() {} },
+  const lifecycle = supervise({ exited: root.promise, signalCode: null, unref() {}, pid: process.pid },
     { timeoutMs: 30000, signal: signal.signal }, (rootExited) => {
       terminationRequests.push(rootExited);
       return "tree_requested";
@@ -182,9 +205,13 @@ test("H0-002: cancelar después de observar la salida del padre todavía solicit
 
 test.skipIf(process.platform === "win32")("H0-004: un huérfano POSIX que retiene los pipes no impide el cierre", async () => {
   const cwd = temp();
-  const marker = join(cwd, "orphan-holding-pipes.txt");
+  // Ensure cwd is within the project directory
+  const projectRoot = resolve(".");
+  const testCwd = join(projectRoot, cwd);
+  
+  const marker = join(testCwd, "orphan-holding-pipes.txt");
   const result = await runPiped({
-    argv: [process.execPath, fixture, "orphan-pipe", marker], cwd, timeoutMs: 6000, maxOutputBytes: 4096,
+    argv: [process.execPath, fixture, "orphan-pipe", marker], cwd: testCwd, timeoutMs: 6000, maxOutputBytes: 4096,
   });
   expect(result).toMatchObject({ exitCode: 0, stopReason: "output_incomplete", termination: "tree_requested", outputDrained: false });
   expect(result.stdout).toMatch(/child:\d+/);
@@ -193,7 +220,7 @@ test.skipIf(process.platform === "win32")("H0-004: un huérfano POSIX que retien
 }, 11000);
 
 test("H0-003 / H0-004: salir con código 0 y ver el marcador no acredita un flujo PTY incompleto", async () => {
-  const lifecycle = supervise({ exited: Promise.resolve(0), signalCode: null, unref() {} },
+  const lifecycle = supervise({ exited: Promise.resolve(0), signalCode: null, unref() {}, pid: process.pid },
     { timeoutMs: 30000 }, (rootExited) => rootExited ? "none" : "failed");
   const result = await lifecycle.finish(Promise.withResolvers<boolean>().promise);
   expect(result).toMatchObject({ exitCode: 0, stopReason: "output_incomplete", outputDrained: false });
@@ -205,8 +232,13 @@ test("H0-003 / H0-004: salir con código 0 y ver el marcador no acredita un fluj
 test("H0-PTY: entrada, texto VT, resize y Ctrl+C", async () => {
   const decoder = new TextDecoder();
   let output = "";
+  const cwd = temp();
+  // Ensure cwd is within the project directory
+  const projectRoot = resolve(".");
+  const testCwd = join(projectRoot, cwd);
+  
   const terminal = startTerminal({
-    argv: [process.execPath, fixture, "pty"], cwd: temp(), cols: 80, rows: 24, timeoutMs: 6500,
+    argv: [process.execPath, fixture, "pty"], cwd: testCwd, cols: 80, rows: 24, timeoutMs: 6500,
     onData(data) { output += decoder.decode(data, { stream: true }); },
   });
   async function observe(pattern: RegExp, refresh?: () => void) {

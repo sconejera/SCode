@@ -1,0 +1,13 @@
+{
+  "id": "openai-test",
+  "protocol": "openai-chat",
+  "endpoint": "https://api.openai.com/v1",
+  "model": "gpt-4",
+  "credential": "OPENAI_API_KEY",
+  "maxOutputTokens": 1000,
+  "contextTokens": 128000,
+  "chatTokenLimit": "max_completion_tokens",
+  "chatUsage": true,
+  "inputUsdPerMillion": 10.0,
+  "outputUsdPerMillion": 30.0
+}

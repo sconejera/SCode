@@ -95,7 +95,7 @@ class SystemKeyringStorage implements CredentialsStorage {
     const keytar = this.getKeytar();
     if (keytar) {
       const accounts = await keytar.findCredentials(this.serviceName);
-      return accounts.map(acc => acc.account);
+      return accounts.map((acc: { account: string }) => acc.account);
     }
     return [];
   }

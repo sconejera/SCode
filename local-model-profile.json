@@ -1,0 +1,8 @@
+{
+  "id": "local-model-profile",
+  "protocol": "openai-chat",
+  "endpoint": "http://localhost:11434/v1",
+  "model": "llama3.2",
+  "maxOutputTokens": 4096,
+  "contextTokens": 8192
+}

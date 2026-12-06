@@ -105,7 +105,7 @@ export function extensionCommand(directory: string, root: string, command: strin
 
 export function taskNotification(
   observe: ((event: EngineEvent) => void) | undefined,
-  journal: import("../../../packages/core/src/journal.ts").Journal,
+  
   turnId: string | undefined, type: string, data: Record<string, string>,
 ) {
   if (turnId) observe?.(journal.record(turnId, type, data));

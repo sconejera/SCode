@@ -1,0 +1,11 @@
+{
+  "id": "test-bedrock-model",
+  "protocol": "openai-chat",
+  "endpoint": "https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1",
+  "model": "anthropic.claude-3-5-sonnet-20241022-v1:0",
+  "credential": "BEDROCK_API_KEY_TEST",
+  "maxOutputTokens": 4096,
+  "contextTokens": 200000,
+  "chatTokenLimit": "max_tokens",
+  "chatUsage": false
+}

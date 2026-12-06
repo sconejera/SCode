@@ -46,7 +46,7 @@ function visit(
   
   function walk(target: string, level: number): boolean {
     // Security check for read access
-    if (!isOperationAllowed(policy, portablePath(context.root, target), "read")) {
+    if (!isOperationAllowed("read", portablePath(context.root, target), policy)) {
       throw new Error("Acceso denegado a: " + target);
     }
     
@@ -140,7 +140,7 @@ function patchFile(args: JsonObject, context: ToolContext): ToolResult {
   
   // Security check: ensure write operations are allowed
   const policy = createWorkspacePolicy(context.root);
-  if (!isOperationAllowed(policy, path, "write")) {
+  if (!isOperationAllowed("write", path, policy)) {
     throw new Error("Operación de escritura denegada para: " + path);
   }
   

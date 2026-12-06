@@ -1,4 +1,5 @@
 import type { JsonObject } from "../../core/src/contracts.ts";
+import { validateEnvironmentVariableName } from "./utils.ts";
 
 export const protocols = ["openai-chat", "openai-responses", "nvidia-nim", "anthropic", "gemini", "ollama"] as const;
 export type Protocol = typeof protocols[number];
@@ -93,8 +94,8 @@ export function validateProfile(input: unknown): ProviderProfile {
     throw new ProviderError("La URL del proveedor admite HTTPS o HTTP de loopback, sin credenciales, consulta ni fragmento.", "profile");
   }
   const credential = source.credential === undefined ? undefined : validString(source.credential, "credential");
-  if (credential !== undefined && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(credential)) {
-    throw new ProviderError("La credencial debe ser una referencia de entorno.", "profile");
+  if (credential !== undefined && !validateEnvironmentVariableName(credential)) {
+    throw new ProviderError("La credencial debe ser una referencia de entorno válida (alfanumérica, guion bajo, comenzando con letra o guion bajo).", "profile");
   }
   let authentication: SignedAuthentication | undefined;
   if (source.authentication !== undefined) {
@@ -147,6 +148,10 @@ export function validateProfile(input: unknown): ProviderProfile {
 
 export function evidence(profile: ProviderProfile, status: CapabilityStatus, source: string): CapabilityEvidence {
   return { status, source, checkedAt: new Date().toISOString(), fingerprint: profileFingerprint(profile) };
+}
+
+export function updateCredentialRevision(profile: ProviderProfile): ProviderProfile {
+  return { ...profile, credentialRevision: crypto.randomUUID(), capabilities: {} };
 }
 
 export function hasCapability(profile: ProviderProfile, capability: Capability): boolean {

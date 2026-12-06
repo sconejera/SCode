@@ -112,7 +112,8 @@ export function zipEntries(bytes: Buffer): ArchiveEntry[] {
       } catch {
         try {
           // Fallback to CP437 (legacy ZIP)
-          name = new TextDecoder("cp437", { fatal: true }).decode(encodedName);
+          // @ts-ignore-next-line no types for cp437 encoding
+          name = new TextDecoder("cp437").decode(encodedName);
         } catch {
           throw new CorruptedArchiveError("Nombre de archivo ZIP no válido.");
         }

@@ -95,6 +95,7 @@ export async function send(profile: ProviderProfile, secret: string | undefined,
     } else {
       void response.body?.cancel().catch(() => {});
     }
+    // Classify 401/403 as access errors (will be mapped to "blocked" when probing capabilities)
     const kind = unsupported ? "unsupported" : status === 401 || status === 403 ? "access" : status === 429 ? "rate" : "remote";
     const rawRetry = response.headers.get("retry-after");
     const retryAfter = rawRetry && (/^\d+$/.test(rawRetry) || Number.isFinite(Date.parse(rawRetry))) ? rawRetry : undefined;

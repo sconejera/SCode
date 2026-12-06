@@ -3,7 +3,6 @@ import { parseArgs } from "node:util";
 import { dataDirectory } from "@scode/platform/data-dir";
 import { openState } from "@scode/storage";
 import { isObject, type EngineEvent, type JsonObject } from "../../../packages/core/src/contracts.ts";
-import { Journal } from "../../../packages/core/src/journal.ts";
 import { runCommand, type CommandClient } from "./developer.ts";
 import { selectProfile } from "./profiles.ts";
 import { webPage, webScript } from "./web-ui.ts";

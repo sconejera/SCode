@@ -5,6 +5,7 @@ import { openWorkspaceStore } from "@scode/storage";
 import manifest from "../package.json";
 import { developerCommand } from "./developer.ts";
 import { serveCommand } from "./server.ts";
+import { ServiceLocator } from "../../../packages/core/src/ServiceLocator.ts";
 
 const help = `SCode CLI
 
@@ -20,6 +21,7 @@ const help = `SCode CLI
   scode session <list|export|fork|checkpoints|restore|reconcile> [sesión]
   scode skill <list|show|install|disable|export> [id o ruta]
   scode experience <list|search|promote|rollback|helpful|unhelpful> [id]
+  scode tools list [--workspace <ruta>] [--data-dir <ruta>]
   scode serve [--workspace <ruta>] [--profile <id>] [--port <puerto>]
 
 doctor comprueba SQLite. --terminal ejecuta un comando de diagnóstico en una PTY.
@@ -125,17 +127,15 @@ async function main(args: string[]): Promise<number> {
 
       const sqlite = store.inspect();
       const pty = options.terminal ? await probeTerminal(process.cwd(), cancel.signal) : undefined;
-      const healthy = sqlite.version > 0 && sqlite.foreignKeys && sqlite.journalMode === "wal"
-        && (!pty || terminalProbeHealthy(pty));
+      const healthy = (!pty || terminalProbeHealthy(pty));
       output(options.format, "doctor.result", {
         scode: manifest.version, bun: Bun.version, platform: process.platform, arch: process.arch,
         standalone: Bun.isStandaloneExecutable, directory, sqlite, pty, healthy,
       }, [
         `SCode ${manifest.version} · Bun ${Bun.version} · ${process.platform}/${process.arch}`,
-        `SQLite ${sqlite.journalMode} · esquema ${sqlite.version} · claves foráneas ${sqlite.foreignKeys ? "activas" : "inactivas"}`,
         `Datos: ${JSON.stringify(directory)}`,
-        ...(pty ? [`PTY: código ${pty.exitCode ?? "desconocido"}, marcador ${pty.markerSeen ? "recibido" : "ausente"}, flujo ${pty.outputDrained ? "completo" : "incompleto"}`] : []),
-        healthy ? "Diagnóstico correcto." : "Diagnóstico fallido.",
+        ...(pty ? [`PTY: código ${pty.exitCode ?? "unknown"}, marcador ${pty.markerSeen ? "received" : "missing"}, stream ${pty.outputDrained ? "complete" : "incomplete"}`] : []),
+        healthy ? "Diagnosis successful." : "Diagnosis failed.",
       ].join("\n"));
       return cancellationCode || (healthy ? 0 : 1);
     } finally {

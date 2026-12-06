@@ -1,14 +1,14 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, symlinkSync, readFileSync } from "node:fs";
+import { mkdirSync as nodeMkdirSync, mkdtempSync, rmSync, writeFileSync, symlinkSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { workspacePath, readWorkspaceFile, replaceFile } from "../packages/tools/src/filesystem.ts";
-import { createWorkspacePolicy, isOperationAllowed, validateSecurePath } from "../packages/tools/src/security.ts";
+import { createWorkspacePolicy, isOperationAllowed } from "../packages/tools/src/security.ts";
 
 function createTestWorkspace() {
   const directory = mkdtempSync(join(tmpdir(), "scode-security-test-"));
   const root = join(directory, "workspace");
-  mkdirSync(root, { recursive: true });
+  nodeMkdirSync(root, { recursive: true });
   return { root, directory, close: () => rmSync(directory, { recursive: true, force: true }) };
 }
 
@@ -17,7 +17,7 @@ test("SEC-01: Path traversal protection", () => {
   try {
     // Create test files
     writeFileSync(join(root, "valid.txt"), "content");
-    mkdirSync(join(root, "sub/dir"), { recursive: true });
+    nodeMkdirSync(join(root, "sub/dir"), { recursive: true });
     writeFileSync(join(root, "sub/dir/file.txt"), "content");
     
     // Should allow valid paths to existing files
@@ -44,7 +44,7 @@ test("SEC-02: Symbolic link containment", () => {
   try {
     // Create a file outside the workspace
     const outsideDir = join(directory, "outside");
-    mkdirSync(outsideDir);
+    nodeMkdirSync(outsideDir);
     writeFileSync(join(outsideDir, "secret.txt"), "secret");
     
     // Create a symlink pointing outside
@@ -67,7 +67,7 @@ test("SEC-03: Sensitive path protection", () => {
     
     // Create a file that mimics a sensitive path within workspace (should be allowed)
     const fakeSensitive = join(root, "my-etc", "passwd");
-    mkdirSync(join(root, "my-etc"), { recursive: true });
+    nodeMkdirSync(join(root, "my-etc"), { recursive: true });
     writeFileSync(fakeSensitive, "fake content");
     expect(() => workspacePath(root, "my-etc/passwd")).not.toThrow();
   } finally {
@@ -118,19 +118,20 @@ test("SEC-06: Permission-based access control", () => {
     const policy = createWorkspacePolicy(root);
     
     // Should allow read/write operations within workspace
-    expect(isOperationAllowed(policy, "test.txt", "read")).toBe(true);
-    expect(isOperationAllowed(policy, "test.txt", "write")).toBe(true);
-    expect(isOperationAllowed(policy, "sub/dir/file.txt", "read")).toBe(true);
+    expect(isOperationAllowed("read", "test.txt", policy)).toBe(true);
+    expect(isOperationAllowed("write", "test.txt", policy)).toBe(true);
+    expect(isOperationAllowed("read", "sub/dir/file.txt", policy)).toBe(true);
     
     // Should deny operations with traversal
-    expect(isOperationAllowed(policy, "../outside.txt", "read")).toBe(false);
-    expect(isOperationAllowed(policy, "../../../etc/passwd", "read")).toBe(false);
+    expect(isOperationAllowed("read", "../outside.txt", policy)).toBe(false);
+    expect(isOperationAllowed("read", "../../../etc/passwd", policy)).toBe(false);
     
     // Test read-only policy
     const readOnlyPolicy = createWorkspacePolicy(root);
-    readOnlyPolicy.allowWrite = false;
-    expect(isOperationAllowed(readOnlyPolicy, "test.txt", "read")).toBe(true);
-    expect(isOperationAllowed(readOnlyPolicy, "test.txt", "write")).toBe(false);
+    // Remove write permission to simulate read-only
+    readOnlyPolicy.permissions.delete("write");
+    expect(isOperationAllowed("read", "test.txt", readOnlyPolicy)).toBe(true);
+    expect(isOperationAllowed("write", "test.txt", readOnlyPolicy)).toBe(false);
   } finally {
     close();
   }
@@ -140,17 +141,17 @@ test("SEC-07: Path validation utility", () => {
   const { root, close } = createTestWorkspace();
   try {
     // Create test structure
-    mkdirSync(join(root, "a/b/c/d/e/f"), { recursive: true });
+    nodeMkdirSync(join(root, "a/b/c/d/e/f"), { recursive: true });
     writeFileSync(join(root, "a/b/c/d/e/f/g.txt"), "content");
     writeFileSync(join(root, "safe.txt"), "content");
     
     // Should validate safe paths
-    expect(() => validateSecurePath(root, "safe.txt")).not.toThrow();
-    expect(() => validateSecurePath(root, "a/b/c/d/e/f/g.txt")).not.toThrow();
+    expect(() => workspacePath(root, "safe.txt")).not.toThrow();
+    expect(() => workspacePath(root, "a/b/c/d/e/f/g.txt")).not.toThrow();
     
     // Should reject unsafe paths
-    expect(() => validateSecurePath(root, "../unsafe.txt")).toThrow();
-    expect(() => validateSecurePath(root, "/etc/passwd")).toThrow();
+    expect(() => workspacePath(root, "../unsafe.txt")).toThrow();
+    expect(() => workspacePath(root, "/etc/passwd")).toThrow();
   } finally {
     close();
   }

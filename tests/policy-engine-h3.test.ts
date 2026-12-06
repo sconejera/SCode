@@ -1,5 +1,5 @@
 import { expect, test, describe } from "bun:test";
-import { PolicyEngine } from "../packages/core/src/policy.ts";
+import { PolicyEngine } from "../packages/core/src/PolicyEngine.ts";
 import { DEFAULT_POLICY } from "../packages/core/src/policies/default-policy.ts";
 import type { Tool, ToolCall } from "../packages/core/src/contracts.ts";
 

@@ -20,7 +20,7 @@ Decisiones de referencia, sujetas al cierre de Recon. Sin OpenCode, sin Agent SD
 - `IntegrationRegistry`: skills y configuración testables; hooks y MCP con ámbito, eventos y tratamiento de errores observados. Los clientes comparten el núcleo, no motores ocultos.
 
 ## Datos mínimos
-`Workspace` → `Session` → `Turn` → `Event` y `ToolCall`; `Checkpoint` relaciona cursor de sesión y manifiesto de archivos; `PermissionDecision` registra regla, ámbito y decisión; `ProviderProfile` conserva protocolo, endpoint, modelo y referencia a credencial, nunca la clave. Roles, soporte por plataforma, y retención se versionan con la línea base.
+`Workspace` → `Session` → `Turn` → `Event` y `ToolCall`; `Checkpoint` relaciona cursor de sesión y manifiesto de archivos; `Permission` registra regla, ámbito y decisión; `ProviderProfile` conserva protocolo, endpoint, modelo y referencia a credencial, nunca la clave. Roles, soporte por plataforma, y retención se versionan con la línea base.
 
 ## Multimodelo
 Perfil con proveedor, protocolo, endpoint, modelo y autenticación. Proponer NVIDIA NIM y endpoints compatibles, Ollama local y Bedrock con credenciales AWS. Hacer verificaciones reales solo con las credenciales y el presupuesto autorizados. Un API que solo responde texto no hereda llamadas a herramientas, visión ni otras capacidades. Ausencias visibles y probadas, sin cambio furtivo de proveedor. No convertir requisitos especiales de Anthropic en funciones «hechas» sin un equivalente demostrado.

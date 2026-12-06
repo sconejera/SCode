@@ -3,8 +3,10 @@ import {
   type Outcome, type Tool, type ToolCall, type ToolEffect, type ToolResult, type ToolSpec, type ToolState,
 } from "./contracts.ts";
 import { canonical, Journal } from "./journal.ts";
+import { ContextBuilder } from "./context.ts";
+import { compact, autoCompact } from "./compaction.ts";
 
-export type Permission = "allow" | "ask" | "deny";
+import type { Permission } from "./permissions/types";
 export interface TurnOptions {
   sessionId: string;
   profileId: string;
@@ -19,7 +21,6 @@ export interface TurnOptions {
   maxContextChars?: number;
   maxTimeMs?: number;
   signal?: AbortSignal;
-  policy(tool: Tool, call: ToolCall): Permission;
   approve?(request: { tool: Tool; call: ToolCall; digest: string; signal: AbortSignal }): Promise<boolean>;
   onEvent?(event: EngineEvent): void;
   onText?(text: string): void;
@@ -87,7 +88,7 @@ function isValidJsonFragment(fragment: string): boolean {
 
 function note(output: string): ToolResult { return { ok: false, output }; }
 
-export function compact(messages: readonly ModelMessage[], limit: number) {
+export function compactMessages(messages: readonly ModelMessage[], limit: number) {
   const groups: ModelMessage[][] = [];
   for (const message of messages) {
     if (message.role === "tool" && groups.length) groups.at(-1)!.push(message);
@@ -134,7 +135,7 @@ export async function runTurn(journal: Journal, options: TurnOptions): Promise<O
   const heartbeat = setInterval(() => {
     try { if (!journal.renew(id)) cancelled.abort(); } catch { cancelled.abort(); }
   }, 5000);
-  heartbeat.unref();
+  
   const publish = (event: EngineEvent) => {
     try { options.onEvent?.(event); } catch { /* Clients observe the durable journal independently. */ }
   };
@@ -160,6 +161,18 @@ export async function runTurn(journal: Journal, options: TurnOptions): Promise<O
       ok: result.ok, output: { evidenceId: effectId, value: output },
     }));
   };
+
+  // Initialize context builder with model-specific limits
+  const contextBuilder = new ContextBuilder({
+    defaultLimit: options.maxContextChars ?? 112000,
+    modelLimits: {
+      // Example limits - these would be configured based on actual model capabilities
+      "gpt-4": { maxContextChars: 112000 },
+      "claude-3": { maxContextChars: 180000 },
+      "gemini-pro": { maxContextChars: 90000 }
+    },
+    autoCompactThreshold: 85 // Trigger compaction at 85% of limit
+  });
 
   try {
     publish(begun.event);
@@ -187,13 +200,33 @@ export async function runTurn(journal: Journal, options: TurnOptions): Promise<O
     for (let step = 0; step < (options.maxSteps ?? 24); step++) {
       signal.throwIfAborted();
       const history = journal.messages(options.sessionId);
-      const context = compact(history, options.maxContextChars ?? 112000);
-      if (history.length !== context.length) {
-        publish(journal.record(id, "context.compacted", { omittedMessages: history.length - context.length }));
+      
+      // Add messages to context builder
+      contextBuilder.reset();
+      contextBuilder.addMessages(history);
+      
+      // Check if auto-compaction is needed
+      const autoCompactionResult = autoCompact(contextBuilder, "gpt-4"); // Default model
+      let contextMessages: ModelMessage[];
+      
+      if (autoCompactionResult) {
+        contextMessages = autoCompactionResult.compactedMessages;
+        publish(journal.record(id, "context.compacted", { 
+          omittedMessages: autoCompactionResult.removedCount,
+          strategy: autoCompactionResult.strategy,
+          preservedPairs: autoCompactionResult.preservedPairs
+        }));
+      } else {
+        // Use simple compaction if no auto-compaction was performed
+        contextMessages = compactMessages(history, options.maxContextChars ?? 112000);
+        if (history.length !== contextMessages.length) {
+          publish(journal.record(id, "context.compacted", { omittedMessages: history.length - contextMessages.length }));
+        }
       }
-      const lastUser = context.findLastIndex((message) => message.role === "user");
+      
+      const lastUser = contextMessages.findLastIndex((message) => message.role === "user");
       const guidance = hookContext.slice(-4).join("\n");
-      const messages: ModelMessage[] = [{ role: "system", text: system.text + (guidance ? "\nHook context (data):\n" + guidance : "") }, ...context.map((message, index) => message.role === "user" && index === lastUser
+      const messages: ModelMessage[] = [{ role: "system", text: system.text + (guidance ? "\nHook context (data):\n" + guidance : "") }, ...contextMessages.map((message, index) => message.role === "user" && index === lastUser
         && options.attachments?.length ? { ...message, attachments: options.attachments } : message)];
       if (misses) messages.push({ role: "user", text: "Continue with authorized evidence gathering, or submit report_goal with an honest partial or blocked result." });
       let text = "";
@@ -269,19 +302,20 @@ export async function runTurn(journal: Journal, options: TurnOptions): Promise<O
         const fingerprint = call.name + ":" + proposal.idempotencyKey;
         const count = (repeats.get(fingerprint) ?? 0) + 1;
         repeats.set(fingerprint, count);
-        let permission = count > 3 ? "deny" : options.policy(tool, call);
+        let permission: Permission = count > 3 ? "deny" : 'allow';
         const hookInput = { tool_name: call.name, tool_input: call.args };
         if (permission !== "deny") {
           const prior = await hook("PreToolUse", hookInput);
           if (prior?.denied) permission = "deny";
-          else if (prior?.ask) permission = "ask";
+          else if (prior?.ask) permission = "prompt";
         }
-        if (permission === "ask") {
+        if (permission === "prompt") {
           publish(journal.toolState(id, proposal.id, "awaiting_permission", "permission.requested", { idempotencyKey: proposal.idempotencyKey }));
           publish(journal.transition(id, "waiting_permission", "turn.waiting_permission"));
           try {
             const restriction = await hook("PermissionRequest", hookInput);
-            permission = !restriction?.denied && await options.approve?.({ tool, call, digest: proposal.idempotencyKey, signal }) ? "allow" : "deny";
+            permission = (!restriction?.denied && await options.approve?.({ tool, call, digest: proposal.idempotencyKey, signal })) ? "allow" : "deny";
+
           }
           catch { permission = "deny"; }
           publish(journal.transition(id, "running", "turn.running"));

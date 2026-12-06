@@ -1,0 +1,8 @@
+{
+  "id": "ollama-local-model",
+  "protocol": "ollama",
+  "endpoint": "http://localhost:11434",
+  "model": "llama3.2",
+  "maxOutputTokens": 2048,
+  "contextTokens": 8192
+}

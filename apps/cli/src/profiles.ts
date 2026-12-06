@@ -1,8 +1,9 @@
 import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { evidence, listModels, probeTools, validateProfile, type Capability, type ProviderProfile } from "../../../packages/providers/src/index.ts";
+import { evidence, listModels, probeTools, validateEnvironmentVariableName, validateProfile, type Capability, type ProviderProfile } from "../../../packages/providers/src/index.ts";
 import { getCredential } from "../../../packages/platform/src/credentials.ts";
 import { connectProfile } from "./connect.ts";
+import { updateCredentialRevision } from "../../../packages/providers/src/profile.ts";
 
 export const keyService = "SCode.ModelProfiles";
 const maxConfig = 1024 * 1024;
@@ -41,6 +42,12 @@ export function selectProfile(directory: string, id: string | undefined) {
 
 export async function profileSecret(profile: ProviderProfile): Promise<string | undefined> {
   if (!profile.credential) return undefined;
+  
+  // Validar el nombre de la variable de entorno antes de usarlo
+  if (!validateEnvironmentVariableName(profile.credential)) {
+    throw new Error("Nombre de variable de entorno inválido en el perfil.");
+  }
+  
   const configured = process.env[profile.credential];
   if (configured) return configured;
   // Preserve access to previously stored credentials; new keys use the OS secret store.
@@ -62,16 +69,27 @@ export async function profileCommand(directory: string, [action, id, ...extra]: 
   }
   if (action === "set") {
     if (!id) throw new Error("Uso: scode profile set <archivo JSON>.");
-    const file = lstatSync(id);
+    
+    // Validación segura del path para prevenir path traversal
+    const resolvedPath = join(process.cwd(), id);
+    const allowedDir = process.cwd();
+    
+    // Verificar que el path resuelto esté dentro del directorio permitido
+    if (!resolvedPath.startsWith(allowedDir + "/") && resolvedPath !== allowedDir) {
+      throw new Error("Path fuera del directorio permitido.");
+    }
+    
+  const file = lstatSync(resolvedPath, { throwIfNoEntry: false });
+    if (!file) throw new Error(`Archivo no encontrado: ${resolvedPath}`);
     if (!file.isFile() || file.size > maxConfig) throw new Error("Archivo de perfil inválido.");
-    const profile = validateProfile(JSON.parse(readFileSync(id, "utf8")));
+    const profile = validateProfile(JSON.parse(readFileSync(resolvedPath, "utf8")));
     saveProfile(directory, profile);
     return profile;
   }
   const profile = selectProfile(directory, id);
   if (action === "declare") {
-    const allowed = ["tools", "streaming", "parallelTools", "image", "audio", "video", "document"];
-    if (!extra.length || extra.some((value) => !allowed.includes(value))) throw new Error("Indica capacidades válidas del perfil.");
+    const allowed: Capability[] = ["tools", "streaming", "parallelTools", "image", "audio", "video", "document"];
+    if (!extra.length || extra.some((value) => !allowed.includes(value as Capability))) throw new Error("Indica capacidades válidas del perfil.");
     const capabilities = { ...profile.capabilities };
     for (const value of extra) capabilities[value as Capability] = evidence(profile, "declared", "Declaración explícita del operador");
     const declared = validateProfile({ ...profile, capabilities });
@@ -88,7 +106,8 @@ export async function profileCommand(directory: string, [action, id, ...extra]: 
       if (!value || /\s/.test(value)) throw new Error("Credencial vacía o inválida.");
       if (process.env[profile.credential]) throw new Error("Retira la variable del proceso para usar el almacén local.");
       await Bun.secrets.set({ service: keyService, name: profile.credential, value, persist: "local" });
-      saveProfile(directory, { ...profile, credentialRevision: crypto.randomUUID(), capabilities: {} });
+      const updatedProfile = updateCredentialRevision(profile);
+      saveProfile(directory, updatedProfile);
       return { id: profile.id, stored: true };
     } finally { bytes.fill(0); }
   }

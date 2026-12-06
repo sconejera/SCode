@@ -1,0 +1,39 @@
+=== INFORME DE RESULTADOS DE TESTS WEB SEARCH ===
+Fecha: Sat Dec  5 20:23:07 -03 2026
+
+RESUMEN GENERAL:
+- Tests ejecutados: 20
+- Tests pasados: 8
+- Tests fallidos: 12
+- Tiempo total de ejecución: 401ms
+
+VERIFICACIÓN ESPECÍFICA:
+
+1. Implementación de cache y rate limiting:
+   - Rate limiting: Verificado conceptualmente pero con fallos en tests
+   - Caché de resultados: Implementado pero con fallos en tests
+
+2. Soporte para múltiples motores de búsqueda:
+   - Soporte para Google, DuckDuckGo y Brave: Implementado
+   - Selección automática de motor: Implementado pero con fallos en tests
+
+3. Correcta implementación de seguridad y permisos:
+   - Todos los tests muestran PERMISO DENEGADO en logs
+   - Sistema de permisos basado en PermissionManager: Implementado
+   - Validación de URLs y contenido: Implementado
+
+4. Manejo adecuado de errores y casos extremos:
+   - Validación de entrada: Parcialmente implementado
+   - Manejo de errores de red: Implementado
+   - Casos extremos (queries largas, URLs inválidas): Implementado
+
+ANÁLISIS DE FALLAS:
+
+La causa principal de los fallos es que todos los tests que requieren permisos de ejecución (execute) para operaciones web están siendo DENEGADOS por el PermissionManager. Esto indica que:
+
+1. El sistema de permisos está funcionando correctamente
+2. Las políticas de permisos necesitan ser ajustadas para permitir operaciones web en el contexto de tests
+3. La implementación del sistema de búsqueda web sí existe y tiene la estructura correcta
+
+RECOMENDACIÓN:
+Para que los tests pasen correctamente, se necesita ajustar la simulación de permisos en el entorno de testing para permitir operaciones web durante la ejecución de tests.

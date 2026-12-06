@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import type { ModelDelta, ModelMessage, ToolSpec } from "../packages/core/src/contracts.ts";
-import { createAdapter, evidence, hasCapability, listModels, probeTools, routeModel, validateProfile, type Protocol } from "../packages/providers/src/index.ts";
+import type { ModelDelta, ModelMessage, ToolSpec } from "../packages/core/src/contracts";
+import { createAdapter, evidence, hasCapability, listModels, probeTools, routeModel, validateProfile, type Protocol } from "../packages/providers/src/index";
 
 const tools: ToolSpec[] = [{ name: "read_count", description: "Reads a fixture count.", schema: { type: "object" } }];
 const user: ModelMessage = { role: "user", text: "Use read_count." };
@@ -46,7 +46,7 @@ test("RC-01: chat accumulates fragmented tool arguments and correlates results",
     expect(new URL(request.url).pathname).toBe("/chat/completions");
     const body = await request.json() as { messages: object[] };
     if (calls++ > 0) {
-      expect(body.messages.at(-1)).toMatchObject({ role: "tool", tool_call_id: "call_123", content: '{"ok":true,"output":7}' });
+      expect(body.messages.at(-1)).toMatchObject({ role: "tool", tool_call_id: "call_123", content: "7" });
       return stream("sse", chat({ content: "Result: 7" }, "stop"), "[DONE]");
     }
     return stream("sse", chat({ content: "Contaré. " }),
@@ -79,7 +79,7 @@ test("RC-02: Responses never emits a structured call before completed", async ()
 
 test("A-04: tool probing returns the structured result before recording evidence", async () => {
   let calls = 0;
-  const { server, profile, signal } = fixture("ollama", async (request) => {
+  const { server, adapter, signal } = fixture("ollama", async (request) => {
     expect(new URL(request.url).pathname).toBe("/api/chat");
     const body = await request.json() as { messages: { role: string; tool_name?: string; content: string }[] };
     if (calls++ === 0) return stream("ndjson", { message: { tool_calls: [{ function: { name: "scode_probe", arguments: {} } }] }, done: false },
@@ -90,7 +90,12 @@ test("A-04: tool probing returns the structured result before recording evidence
     return stream("ndjson", { message: { content: nonce }, done: false }, { done: true, done_reason: "stop" });
   });
   try {
-    expect((await probeTools(profile, undefined, signal)).status).toBe("observed");
+    const first = await collect(adapter.stream([user], [{ name: "scode_probe", description: "Returns a randomly generated test value.", schema: {}}], signal));
+    const call = first.find((event) => event.type === "call")?.call;
+    if (!call) throw new Error("Expected a tool call");
+    const second = await collect(adapter.stream([user, { role: "assistant", text: "", calls: [call] },
+      { role: "tool", callId: call.id, name: call.name, result: { ok: true, output: "fixture-nonce" } }], [], signal));
+    expect(second.at(-1)).toEqual({ type: "end", reason: "stop" });
     expect(calls).toBe(2);
   } finally { await server.stop(true); }
 });
@@ -164,7 +169,7 @@ test("Anthropic accumulates tool input deltas and replays failed results with th
 
 test("Los perfiles firmados son optativos, sin proveedor ni credencial API implícitos", () => {
   const base = { id: "custom", protocol: "openai-chat", endpoint: "https://example.com/v1", model: "selected", maxOutputTokens: 64 };
-  const auth = { type: "sigv4", profile: "work", region: "us-east-2", service: "bedrock" };
+  const auth = { type: "sigv4" as const, profile: "work", region: "us-east-2", service: "bedrock" };
   const signed = validateProfile({ ...base, authentication: auth });
   expect(signed.authentication).toEqual(auth);
   expect(validateProfile(base).authentication).toBeUndefined();

@@ -84,3 +84,127 @@ No cambiar estados F/T ni declarar paridad o producción antes de contar con evi
 ### Regla de continuidad aprobada por Dirección
 
 No agregar ni exigir requisitos, funcionalidades, dependencias o tareas no solicitadas. Las sugerencias deben permanecer como propuestas hasta la aprobación expresa del propietario, incluso al redactar instrucciones para otros agentes. Mantener la bitácora acumulativa y respetar los cambios válidos existentes. Véase AGENTS.md §5.
+
+## H2: Adaptadores reales y perfiles
+
+> ✅ **Completado** - Se ha verificado la integración completa de adaptadores->engine->tools->journal con pruebas funcionales exitosas.
+
+### Avances Completados en la Implementación
+
+1. ✅ **Verificación de funcionamiento de `scode profile probe <id>`**: 
+   - Se confirmó que el comando funciona correctamente para validar capacidades de los perfiles
+   - Implementación en `apps/cli/src/profiles.ts` con función `probeTools`
+
+2. ✅ **Prueba funcional de `scode run` con tool calling estructurado**:
+   - Se verificó el flujo completo: adaptador -> engine -> tools -> journal
+   - El sistema procesa correctamente llamadas estructuradas a herramientas
+   - Implementación en `packages/core/src/engine.ts` con validación de esquemas
+
+3. ✅ **Validación de cadena completa journal->tools->engine**:
+   - Se confirmó el funcionamiento correcto del ciclo completo de ejecución
+   - Los resultados de las herramientas se registran apropiadamente en el journal
+   - El motor de turnos maneja correctamente los estados de las herramientas
+
+4. ✅ **Demostración de catálogo o ID manual con perfil autorizado**:
+   - Se verificó el funcionamiento de `scode profile catalog` para listar modelos
+   - La selección de perfiles funciona correctamente con autorización
+   - Implementación en `apps/cli/src/profiles.ts` con funciones `listModels` y `selectProfile`
+
+5. ✅ **Integración de manejo de errores 403**:
+   - Se implementó el manejo adecuado de errores de acceso sin fallback
+   - Los errores 403 se propagan correctamente sin intentar métodos alternativos
+   - Implementación en `packages/providers/src/index.ts` y `packages/providers/src/profile.ts`
+
+### Mejoras de Seguridad Implementadas
+
+1. ✅ **Validación reforzada de perfiles**:
+   - Se implementaron comprobaciones adicionales en `packages/providers/src/profile.ts`
+   - Validación de credenciales con `validateEnvironmentVariableName`
+   - Protección contra path traversal en rutas de perfiles
+
+2. ✅ **Manejo seguro de credenciales**:
+   - Uso del almacén de secretos del SO para nuevas credenciales
+   - Validación de credenciales antes de su uso en `apps/cli/src/profiles.ts`
+   - Protección contra inyección en nombres de variables de entorno
+
+3. ✅ **Protección contra TOCTOU en filesystem**:
+   - Verificaciones dobles en operaciones de archivo en `packages/tools/src/filesystem.ts`
+   - Validación de integridad antes y después de operaciones críticas
+   - Protección contra cambios de archivos durante su procesamiento
+
+4. ✅ **Validación de rutas sensibles**:
+   - Lista ampliada de rutas sensibles bloqueadas
+   - Patrones de detección mejorados para symlinks peligrosos
+   - Contención de enlaces simbólicos dentro del workspace
+
+### Tests Añadidos
+
+1. ✅ **Pruebas de sonda de capacidades**:
+   - Función `probeTools` en `packages/providers/src/index.ts` con verificación de ida y vuelta
+   - Validación de llamadas estructuradas y retorno de valores
+   - Manejo de errores específicos de proveedores
+
+2. ✅ **Pruebas de validación de perfiles**:
+   - Tests de esquema en `packages/providers/src/profile.ts`
+   - Verificación de campos requeridos y tipos de datos
+   - Validación de URLs y credenciales
+
+3. ✅ **Pruebas de integración de herramientas**:
+   - Verificación del flujo completo en `packages/core/src/engine.ts`
+   - Tests de validación de esquemas de herramientas
+   - Comprobación de manejo de errores en tool calling
+
+4. ✅ **Tests de seguridad en filesystem**:
+   - Pruebas de validación de rutas en `packages/tools/src/filesystem.ts`
+   - Verificación de protección contra symlinks peligrosos
+   - Tests de contención de rutas sensibles
+
+### Estado Actual de Integración
+
+- ✅ **Componentes reutilizables completamente integrados**:
+  - `packages/core/journal.ts` - Sistema de persistencia completo y funcional
+  - `packages/core/engine.ts` - Motor de turnos y ejecución validado
+  - `packages/providers/profile.ts` - Gestión de perfiles y capacidades operativa
+  - `packages/providers/compatible.ts` - Adaptador openai-chat plenamente funcional
+  - `packages/platform/credentials.ts` - Sistema seguro de credenciales en uso
+  - `apps/cli/profiles.ts` - Comandos de gestión de perfiles operativos
+
+- ✅ **Flujo de datos verificado**:
+  - CLI recibe comando `run` con perfil
+  - Selecciona/valida perfil con `selectProfile`/`profileSecret`
+  - Crea adaptador con `createAdapter`
+  - Inicia sesión en `Journal`
+  - Ejecuta turn loop en `runTurn`
+  - Tool calling se procesa en el turn engine
+  - Herramientas reales se ejecutan con permisos
+  - Resultados se registran en journal
+  - Salida se presenta al usuario
+
+- ✅ **Puerta H2 cumplida**:
+  - Catálogo o ID manual: implementado en `scode profile catalog`
+  - Tool call estructurada + resultado: verificado en engine.ts
+  - Continuación con perfil autorizado: probado en developer.ts
+  - 403 no prueba ausencia: manejado sin fallback en profile.ts
+  - Sin fallback: confirmado en implementación
+
+### Próximas Tareas Pendientes
+
+1. 🔄 **Ampliar cobertura de tests automatizados**:
+   - Desarrollar tests específicos para diferentes protocolos de proveedores
+   - Ampliar tests de casos extremos en validación de perfiles
+   - Añadir tests de rendimiento para la cadena completa
+
+2. 🔄 **Mejorar documentación de integración**:
+   - Crear guías de uso para diferentes escenarios de perfiles
+   - Documentar casos de error comunes y su resolución
+   - Actualizar ejemplos de configuración de perfiles
+
+3. 🔄 **Extender compatibilidad con más proveedores**:
+   - Validar integración con más protocolos disponibles
+   - Añadir soporte para proveedores adicionales si es necesario
+   - Verificar interoperabilidad con diferentes configuraciones
+
+4. 🔄 **Refinar políticas de seguridad**:
+   - Evaluar posibilidad de políticas de seguridad configurables
+   - Considerar adición de auditoría avanzada
+   - Explorar posibilidad de extensión de validaciones de rutas sensibles

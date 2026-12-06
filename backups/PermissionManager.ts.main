@@ -1,0 +1,40 @@
+import { Permission, Tool, ToolCall } from "./contracts.ts";
+import { PolicyEngine } from "./PolicyEngine.ts";
+
+/**
+ * Manages permissions for tool execution in the SCode engine
+ */
+export class PermissionManager {
+  private policyEngine: PolicyEngine;
+
+  constructor(policyRules?: Array<{ effect: "allow" | "deny"; pattern: string }>) {
+    // Initialize the PolicyEngine with provided rules or default rules
+    this.policyEngine = new PolicyEngine(policyRules);
+  }
+
+  /**
+   * Checks if a tool call is permitted based on the policy engine rules
+   * @param tool The tool being called
+   * @param call The tool call details
+   * @returns The permission decision
+   */
+  public checkPermission(tool: Tool, call: ToolCall): Permission {
+    return this.policyEngine.evaluate(tool, call);
+  }
+
+  /**
+   * Updates the policy rules in the policy engine
+   * @param rules The new policy rules
+   */
+  public updatePolicyRules(rules: Array<{ effect: "allow" | "deny"; pattern: string }>): void {
+    this.policyEngine.updateRules(rules);
+  }
+
+  /**
+   * Gets the current policy engine for direct access (if needed)
+   * @returns The policy engine instance
+   */
+  public getPolicyEngine(): PolicyEngine {
+    return this.policyEngine;
+  }
+}

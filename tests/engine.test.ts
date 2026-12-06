@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { ModelAdapter, ModelDelta, Tool } from "../packages/core/src/contracts.ts";
 import { compact, runTurn } from "../packages/core/src/engine.ts";
 import { Journal } from "../packages/core/src/journal.ts";
+import { PermissionManager } from "../packages/core/src/PermissionManager.ts";
 import { openState } from "../packages/storage/src/workspaces.ts";
 
 async function withJournal(action: (journal: Journal, sessionId: string, db: ReturnType<typeof openState>["db"]) => Promise<void>) {
@@ -49,7 +50,7 @@ test("A-01/A-02: correlaciona resultados, deniega sin efecto y exige evidencia d
       yield { type: "end", reason: "tools" };
     });
     const result = await runTurn(journal, { sessionId, profileId: "fixture", root: ".", adapter: backend, tools, goal,
-      policy: (tool) => tool.effect === "read" ? "allow" : "deny" });
+      permissionManager: new PermissionManager([{ effect: "allow", pattern: "read" }, { effect: "deny", pattern: "write" }]) });
     expect(result.status).toBe("achieved");
     expect(executed).toEqual(["verify"]);
     expect(journal.report(sessionId).map((row) => row.state)).toEqual(["denied", "succeeded", "succeeded"]);
@@ -67,7 +68,7 @@ test("RC-01/02: salida incompleta no ejecuta herramientas", async () => {
       yield { type: "call", call: { id: "incomplete", name: "edit", args: {} } };
     });
     const result = await runTurn(journal, { sessionId, profileId: "fixture", root: ".", adapter: backend, tools: [tool], goal,
-      policy: () => "allow" });
+      permissionManager: new PermissionManager([{ effect: "allow", pattern: "*" }]) });
     expect(result.status).toBe("blocked");
     expect(executed).toBe(false);
     expect(journal.report(sessionId)).toEqual([]);
@@ -85,7 +86,7 @@ test("RC-04/06/12: recupera una concesión vencida, preserva correlación y bloq
     db.query("UPDATE turn SET lease_until=0 WHERE id=?").run(turnId);
     const backend = adapter(async function* () { throw new Error("No debe contactar el proveedor"); });
     const result = await runTurn(journal, { sessionId, profileId: "fixture", root: ".", adapter: backend, tools: [],
-      policy: () => "deny" });
+      permissionManager: new PermissionManager([{ effect: "deny", pattern: "*" }]) });
     expect(result.status).toBe("blocked");
     expect(journal.report(sessionId)[0]?.state).toBe("outcome_unknown");
     expect(journal.messages(sessionId).at(-1)).toMatchObject({ role: "tool", callId: "write" });

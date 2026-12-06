@@ -1,0 +1,12 @@
+{
+  "id": "bedrock-corrected-profile",
+  "protocol": "bedrock-runtime",
+  "region": "us-east-1",
+  "model": "amazon.nova-lite-v1:0",
+  "authentication": {
+    "type": "aws-credentials",
+    "profile": "default"
+  },
+  "maxOutputTokens": 4096,
+  "contextTokens": 200000
+}

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="bun test" tests="20" assertions="78" failures="12" skipped="0" time="0.294365183">
+  <testsuite name="tests/web-h3.test.ts" file="tests/web-h3.test.ts" tests="20" assertions="78" failures="12" skipped="0" time="0.110304619" hostname="scone">
+    <testsuite name="H3-WEB: Búsqueda web pública" file="tests/web-h3.test.ts" line="90" tests="20" assertions="78" failures="12" skipped="0" time="0.063" hostname="scone">
+      <testcase name="H3-WEB-01: registrar herramientas de búsqueda web" classname="H3-WEB: Búsqueda web pública" time="0.001637" file="tests/web-h3.test.ts" line="99" assertions="13" />
+      <testcase name="H3-WEB-02: ejecutar búsqueda web con DuckDuckGo" classname="H3-WEB: Búsqueda web pública" time="0.01018" file="tests/web-h3.test.ts" line="117" assertions="3">
+        <failure type="AssertionError" message="expect(received).toBe(expected)&#10;&#10;Expected: true&#10;Received: false&#10;">AssertionError: expect(received).toBe(expected)&#10;&#10;Expected: true&#10;Received: false&#10;&#10;      at tests/web-h3.test.ts:127:23&#10;</failure>
+      </testcase>
+      <testcase name="H3-WEB-03: ejecutar búsqueda web con Brave" classname="H3-WEB: Búsqueda web pública" time="0.000976" file="tests/web-h3.test.ts" line="135" assertions="2" />
+      <testcase name="H3-WEB-04: ejecutar búsqueda web con diferentes parámetros" classname="H3-WEB: Búsqueda web pública" time="0.007121" file="tests/web-h3.test.ts" line="166" assertions="2">
+        <failure type="AssertionError" message="expect(received).toBe(expected)&#10;&#10;Expected: true&#10;Received: false&#10;">AssertionError: expect(received).toBe(expected)&#10;&#10;Expected: true&#10;Received: false&#10;&#10;      at tests/web-h3.test.ts:175:24&#10;</failure>
+      </testcase>
+      <testcase name="H3-WEB-05: ejecutar web scraping" classname="H3-WEB: Búsqueda web pública" time="0.004503" file="tests/web-h3.test.ts" line="186" assertions="3">
+        <failure type="AssertionError" message="expect(received).toBe(expected)&#10;&#10;Expected: true&#10;Received: false&#10;">AssertionError: expect(received).toBe(expected)&#10;&#10;Expected: true&#10;Received: false&#10;&#10;      at tests/web-h3.test.ts:211:23&#10;</failure>
+      </testcase>
+      <testcase name="H3-WEB-06: manejo de errores en búsqueda web" classname="H3-WEB: Búsqueda web pública" time="0.003841" file="tests/web-h3.test.ts" line="220" assertions="4">
+        <failure type="AssertionError" message="expect(received).toBe(expected)&#10;&#10;Expected: true&#10;Received: false&#10;">AssertionError: expect(received).toBe(expected)&#10;&#10;Expected: true&#10;Received: false&#10;&#10;      at tests/web-h3.test.ts:238:24&#10;</failure>
+      </testcase>
+      <testcase name="H3-WEB-07: manejo de errores en web scraping" classname="H3-WEB: Búsqueda web pública" time="0.001649" file="tests/web-h3.test.ts" line="241" assertions="5" />
+      <testcase name="H3-WEB-08: validación de entrada en búsqueda web" classname="H3-WEB: Búsqueda web pública" time="0.00128" file="tests/web-h3.test.ts" line="280" assertions="6" />
+      <testcase name="H3-WEB-09: validación de entrada en web scraping" classname="H3-WEB: Búsqueda web pública" time="0.000525" file="tests/web-h3.test.ts" line="302" assertions="7" />
+      <testcase name="H3-WEB-10: límites de parámetros en búsqueda web" classname="H3-WEB: Búsqueda web pública" time="0.005964" file="tests/web-h3.test.ts" line="325" assertions="2">
+        <failure type="AssertionError" message="expect(received).toBe(expected)&#10;&#10;Expected: true&#10;Received: false&#10;">AssertionError: expect(received).toBe(expected)&#10;&#10;Expected: true&#10;Received: false&#10;&#10;      at tests/web-h3.test.ts:334:24&#10;</failure>
+      </testcase>
+      <testcase name="H3-WEB-11: seguridad en URLs" classname="H3-WEB: Búsqueda web pública" time="0.001587" file="tests/web-h3.test.ts" line="344" assertions="5" />
+      <testcase name="H3-WEB-12: manejo de rate limiting" classname="H3-WEB: Búsqueda web pública" time="0.004538" file="tests/web-h3.test.ts" line="365" assertions="2">
+        <failure type="AssertionError" message="expect(received).toBe(expected)&#10;&#10;Expected: true&#10;Received: false&#10;">AssertionError: expect(received).toBe(expected)&#10;&#10;Expected: true&#10;Received: false&#10;&#10;      at tests/web-h3.test.ts:378:23&#10;</failure>
+      </testcase>
+      <testcase name="H3-WEB-13: caché de resultados de búsqueda" classname="H3-WEB: Búsqueda web pública" time="0.004505" file="tests/web-h3.test.ts" line="381" assertions="2">
+        <failure type="AssertionError" message="expect(received).toBe(expected)&#10;&#10;Expected: true&#10;Received: false&#10;">AssertionError: expect(received).toBe(expected)&#10;&#10;Expected: true&#10;Received: false&#10;&#10;      at tests/web-h3.test.ts:393:24&#10;</failure>
+      </testcase>
+      <testcase name="H3-WEB-14: extracción de snippets" classname="H3-WEB: Búsqueda web pública" time="0.006997" file="tests/web-h3.test.ts" line="400" assertions="2">
+        <failure type="AssertionError" message="expect(received).toBe(expected)&#10;&#10;Expected: true&#10;Received: false&#10;">AssertionError: expect(received).toBe(expected)&#10;&#10;Expected: true&#10;Received: false&#10;&#10;      at tests/web-h3.test.ts:425:23&#10;</failure>
+      </testcase>
+      <testcase name="H3-WEB-15: tipos de contenido en búsqueda" classname="H3-WEB: Búsqueda web pública" time="0.004951" file="tests/web-h3.test.ts" line="431" assertions="2">
+        <failure type="AssertionError" message="expect(received).toBe(expected)&#10;&#10;Expected: true&#10;Received: false&#10;">AssertionError: expect(received).toBe(expected)&#10;&#10;Expected: true&#10;Received: false&#10;&#10;      at tests/web-h3.test.ts:443:25&#10;</failure>
+      </testcase>
+      <testcase name="H3-WEB-16: manejo de abort signals" classname="H3-WEB: Búsqueda web pública" time="0.000999" file="tests/web-h3.test.ts" line="447" assertions="2" />
+      <testcase name="H3-WEB-17: validación de esquemas de herramientas web" classname="H3-WEB: Búsqueda web pública" time="0.00034" file="tests/web-h3.test.ts" line="470" assertions="10" />
+      <testcase name="H3-WEB-18: paginación de resultados de búsqueda" classname="H3-WEB: Búsqueda web pública" time="0.004655" file="tests/web-h3.test.ts" line="496" assertions="2">
+        <failure type="AssertionError" message="expect(received).toBe(expected)&#10;&#10;Expected: true&#10;Received: false&#10;">AssertionError: expect(received).toBe(expected)&#10;&#10;Expected: true&#10;Received: false&#10;&#10;      at tests/web-h3.test.ts:507:24&#10;</failure>
+      </testcase>
+      <testcase name="H3-WEB-19: manejo de contenido grande en web scraping" classname="H3-WEB: Búsqueda web pública" time="0.004518" file="tests/web-h3.test.ts" line="522" assertions="2">
+        <failure type="AssertionError" message="expect(received).toBe(expected)&#10;&#10;Expected: true&#10;Received: false&#10;">AssertionError: expect(received).toBe(expected)&#10;&#10;Expected: true&#10;Received: false&#10;&#10;      at tests/web-h3.test.ts:546:23&#10;</failure>
+      </testcase>
+      <testcase name="H3-WEB-20: selección automática de motor de búsqueda" classname="H3-WEB: Búsqueda web pública" time="0.004936" file="tests/web-h3.test.ts" line="555" assertions="2">
+        <failure type="AssertionError" message="expect(received).toBe(expected)&#10;&#10;Expected: true&#10;Received: false&#10;">AssertionError: expect(received).toBe(expected)&#10;&#10;Expected: true&#10;Received: false&#10;&#10;      at tests/web-h3.test.ts:564:23&#10;</failure>
+      </testcase>
+    </testsuite>
+  </testsuite>
+</testsuites>

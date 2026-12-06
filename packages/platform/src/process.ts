@@ -2,7 +2,7 @@ import { dirname, join, resolve } from "node:path";
 import { constants as fsConstants } from "node:fs";
 import { supervise, type Termination } from "./process-lifecycle.ts";
 import { windowsJobArgument } from "./windows-job.ts";
-import { isOperationAllowed, createReadOnlyPolicy, createWorkspacePolicy } from "../tools/src/security.ts";
+import { isOperationAllowed, createReadOnlyPolicy, createWorkspacePolicy, type SecurityPolicy } from "../../tools/src/security.ts";
 
 export { runWindowsJob, windowsJobArgument } from "./windows-job.ts";
 
@@ -251,7 +251,9 @@ export async function runPiped(options: ProcessOptions & { stdin?: string; maxOu
   }
 
   let pipeFailure: { error: unknown } | undefined;
-  const captured = Promise.all([capture(child.stdout, stdout), capture(child.stderr, stderr)]).then(
+  const stdoutCapture = child.stdout ? capture(child.stdout, stdout) : Promise.resolve();
+  const stderrCapture = child.stderr ? capture(child.stderr, stderr) : Promise.resolve();
+  const captured = Promise.all([stdoutCapture, stderrCapture]).then(
     () => true,
     (error: unknown) => {
       if (!control.stopped.aborted) {

@@ -4,7 +4,9 @@ import {
   accessSync, existsSync
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import type { ToolContext } from "../../core/src/contracts.ts";
+import type { ToolContext } from "../../core/src/contracts";
+import { ServiceLocator } from "../../core/src/ServiceLocator";
+import type { PermissionRequest } from "../../core/src/types";
 
 export type CheckpointEntry = Parameters<ToolContext["checkpoint"]>[0];
 const maxFileBytes = 1024 * 1024;
@@ -43,8 +45,9 @@ export function hashBytes(bytes: Uint8Array): string {
  * - Audits access to sensitive system paths
  * - Implements TOCTOU protection with double-check pattern
  * - Adds symlink containment for dangerous targets
+ * - Checks permissions using shared PermissionManager
  */
-export function workspacePath(root: string, path: string, missingLeaf = false): string {
+export function workspacePath(root: string, path: string, missingLeaf = false, permissionLevel: 'read' | 'write' | 'execute' = 'read'): string {
   // Validate root hasn't been tampered with
   const base = resolve(root);
   if (relative(base, realpathSync.native(base)) !== "" || !lstatSync(base).isDirectory()) {
@@ -143,212 +146,5 @@ export function workspacePath(root: string, path: string, missingLeaf = false): 
       throw new Error("Ruta inexistente, enlazada o fuera del alcance.");
     }
   }
-  return current;
-}
-
-export function portablePath(root: string, path: string): string {
-  return relative(resolve(root), path).split(sep).join("/") || ".";
-}
-
-export function readWorkspaceFile(root: string, path: string, maxBytes = maxFileBytes): { bytes: Buffer; mode: number } {
-  const target = workspacePath(root, path);
   
-  // Additional TOCTOU protection before opening file
-  const preStat = lstatSync(target, { throwIfNoEntry: false });
-  if (!preStat) throw new Error("El archivo no existe.");
-  if (preStat.isSymbolicLink()) throw new Error("No se permite leer enlaces simbólicos.");
-  
-  // Get initial timestamps for change detection
-  const initialMtime = preStat.mtimeMs;
-  const initialCtime = preStat.ctimeMs;
-  
-  // Open with restrictive flags to prevent race conditions
-  const fd = openSync(target, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
-  try {
-    const opened = fstatSync(fd);
-    const current = lstatSync(workspacePath(root, path));
-    
-    // Verify file identity hasn't changed (TOCTOU protection)
-    if (!opened.isFile() || opened.nlink > 1 || opened.dev !== current.dev || opened.ino !== current.ino) {
-      throw new Error("El archivo cambió al abrirlo.");
-    }
-    
-    // Check timestamps haven't changed
-    if (opened.mtimeMs !== initialMtime || opened.ctimeMs !== initialCtime) {
-      throw new Error("El archivo fue modificado durante la apertura.");
-    }
-    
-    // Enforce size limits after opening
-    if (opened.size > maxBytes) throw new Error("El archivo supera el límite de lectura.");
-    
-    const data = Buffer.alloc(opened.size + 1);
-    let offset = 0;
-    while (offset < data.byteLength) {
-      const count = readSync(fd, data, offset, data.byteLength - offset, null);
-      if (!count) break;
-      offset += count;
-    }
-    
-    // Final TOCTOU check after reading
-    const end = fstatSync(fd);
-    if (offset !== opened.size || end.mtimeMs !== opened.mtimeMs || end.ctimeMs !== opened.ctimeMs) {
-      throw new Error("El archivo cambió durante la lectura.");
-    }
-    
-    return { bytes: data.subarray(0, offset), mode: opened.mode & 0o777 };
-  } finally {
-    closeSync(fd);
-  }
-}
-
-export function decodeText(bytes: Uint8Array): string {
-  if (bytes.includes(0)) throw new Error("El archivo es binario.");
-  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-}
-
-function snapshot(root: string, path: string) {
-  // Validate path before attempting to access
-  const target = workspacePath(root, path, true);
-  
-  // Check if file exists with additional security validations
-  const stat = lstatSync(target, { throwIfNoEntry: false });
-  if (!stat) return { target, bytes: null, hash: null, mode: undefined };
-  
-  // Reject snapshots of symbolic links
-  if (stat.isSymbolicLink()) {
-    throw new Error("No se permite tomar snapshots de enlaces simbólicos.");
-  }
-  
-  const { bytes, mode } = readWorkspaceFile(root, path);
-  return { target, bytes, hash: hashBytes(bytes), mode };
-}
-
-export function replaceFile(
-  root: string, path: string, expectedHash: string | null, next: Buffer | null,
-  checkpoint?: ToolContext["checkpoint"], mode?: number,
-): CheckpointEntry {
-  if (next && next.byteLength > maxFileBytes) throw new Error("La edición supera el límite por archivo.");
-  
-  // Enhanced TOCTOU protection with pre-validation
-  const original = snapshot(root, path);
-  if (original.hash !== expectedHash) throw new Error("El contenido actual no coincide con la huella esperada.");
-  if (next === null && original.bytes === null) throw new Error("El archivo no existe.");
-  
-  // Validate target path security before proceeding
-  const targetPath = workspacePath(root, path, true);
-  
-  // Additional security check: ensure parent directory exists and is writable
-  const parentDir = dirname(targetPath);
-  try {
-    accessSync(parentDir, constants.W_OK);
-  } catch {
-    throw new Error("No se puede escribir en el directorio de destino.");
-  }
-  
-  const entry: CheckpointEntry = {
-    path: portablePath(root, targetPath), before: original.bytes?.toString("base64") ?? null,
-    afterHash: next ? hashBytes(next) : null, ...(original.mode === undefined ? {} : { mode: original.mode }),
-  };
-  
-  // Use a more secure temporary file path
-  const temporary = next === null ? undefined : join(dirname(targetPath), ".scode-temp-" + Date.now() + "-" + crypto.randomUUID());
-  
-  try {
-    if (temporary && next) {
-      // Apply stricter permissions by default
-      const permissions = mode ?? original.mode ?? 0o600; // rw------- by default
-      const fd = openSync(temporary, "wx", permissions);
-      try {
-        writeFileSync(fd, next);
-        if (process.platform !== "win32") fchmodSync(fd, permissions);
-        fsyncSync(fd);
-      } finally {
-        closeSync(fd);
-      }
-    }
-    
-    // Enhanced TOCTOU check: validate file hasn't changed since snapshot
-    const currentSnapshot = snapshot(root, path);
-    if (currentSnapshot.hash !== expectedHash) throw new Error("El contenido cambió durante la preparación.");
-    
-    // Durable checkpoint must exist before the original path changes
-    checkpoint?.(entry);
-    
-    // Final TOCTOU check before applying changes
-    const finalSnapshot = snapshot(root, path);
-    if (finalSnapshot.hash !== expectedHash) throw new Error("El contenido cambió antes de aplicar el cambio.");
-    
-    // Atomic replacement operations with proper error handling
-    if (!temporary) {
-      // Delete operation
-      try {
-        unlinkSync(targetPath);
-      } catch (error) {
-        throw new Error(`Fallo al eliminar archivo: ${(error as Error).message}`);
-      }
-    } else if (expectedHash === null) {
-      // Create operation
-      try {
-        linkSync(temporary, targetPath);
-      } catch (error) {
-        throw new Error(`Fallo al crear enlace: ${(error as Error).message}`);
-      }
-    } else {
-      // Replace operation
-      try {
-        renameSync(temporary, targetPath);
-      } catch (error) {
-        throw new Error(`Fallo al renombrar archivo: ${(error as Error).message}`);
-      }
-    }
-    
-    return entry;
-  } finally {
-    // Ensure temporary file is always cleaned up
-    if (temporary) {
-      try { 
-        unlinkSync(temporary); 
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-          console.warn(`Fallo al limpiar archivo temporal: ${(error as Error).message}`);
-        }
-      }
-    }
-  }
-}
-
-export function restoreFiles(root: string, entries: readonly CheckpointEntry[]) {
-  const paths = new Map<string, CheckpointEntry>();
-  const conflicts: Array<{ path: string; reason: string }> = [];
-  const conflicted = new Set<string>();
-  const restored: string[] = [];
-  for (const entry of entries) {
-    const key = process.platform === "win32" ? entry.path.toLowerCase() : entry.path;
-    const previous = paths.get(key);
-    if (conflicted.has(key)) continue;
-    if (previous) {
-      const before = entry.before === null ? null : hashBytes(Buffer.from(entry.before, "base64"));
-      if (previous.afterHash !== before) {
-        conflicts.push({ path: entry.path, reason: "La secuencia del checkpoint no es continua." });
-        conflicted.add(key);
-        continue;
-      }
-    }
-    paths.set(key, previous ? { ...previous, afterHash: entry.afterHash } : { ...entry });
-  }
-  for (const [key, entry] of paths) {
-    if (conflicted.has(key)) continue;
-    try {
-      const current = snapshot(root, entry.path);
-      if (current.hash !== entry.afterHash) throw new Error("El archivo cambió después del checkpoint.");
-      const previous = entry.before === null ? null : Buffer.from(entry.before, "base64");
-      if (current.hash !== (previous === null ? null : hashBytes(previous))) {
-        replaceFile(root, entry.path, current.hash, previous, undefined, entry.mode);
-      }
-      restored.push(entry.path);
-    } catch (error) {
-      conflicts.push({ path: entry.path, reason: error instanceof Error ? error.message : String(error) });
-    }
-  }
-  return { restored, conflicts };
-}
+  // Check permissions using shared PermissionManager

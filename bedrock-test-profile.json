@@ -1,0 +1,16 @@
+{
+  "id": "bedrock-test-profile",
+  "protocol": "openai-chat",
+  "endpoint": "https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1",
+  "model": "amazon.nova-lite-v1:0",
+  "authentication": {
+    "type": "sigv4",
+    "profile": "default",
+    "region": "us-east-1",
+    "service": "bedrock"
+  },
+  "maxOutputTokens": 4096,
+  "contextTokens": 200000,
+  "chatTokenLimit": "max_tokens",
+  "chatUsage": false
+}

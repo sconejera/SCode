@@ -2,16 +2,18 @@ import type { ModelAdapter, ModelDelta, ModelMessage, ToolSpec } from "../../cor
 import { anthropicAdapter } from "./anthropic.ts";
 import { chatAdapter, ollamaAdapter } from "./compatible.ts";
 import { geminiAdapter } from "./gemini.ts";
-import { evidence, ProviderError, record, validateProfile, type ProviderProfile } from "./profile.ts";
+import { openaiChatAdapter } from "./openai-chat.ts";
+import { evidence, updateCredentialRevision, ProviderError, record, validateProfile, type ProviderProfile } from "./profile.ts";
 import { responsesAdapter } from "./responses.ts";
 import { readJson, send } from "./wire.ts";
 
 export * from "./profile.ts";
+export { validateEnvironmentVariableName } from "./utils.ts";
 
 export function createAdapter(input: ProviderProfile, secret?: string): ModelAdapter {
   const profile = validateProfile(input);
   switch (profile.protocol) {
-    case "openai-chat":
+    case "openai-chat": return openaiChatAdapter(profile, secret);
     case "nvidia-nim": return chatAdapter(profile, secret);
     case "openai-responses": return responsesAdapter(profile, secret);
     case "anthropic": return anthropicAdapter(profile, secret);
@@ -81,6 +83,8 @@ export async function probeTools(profile: ProviderProfile, secret: string | unde
   } catch (error) {
     signal.throwIfAborted();
     if (error instanceof ProviderError) {
+      // Map access errors (401/403) to "blocked" status as per specification
+      // This ensures 403 errors are treated as blocked access rather than unsupported capability
       const status = error.kind === "access" ? "blocked" : error.kind === "unsupported" ? "unsupported" : "indeterminate";
       return evidence(profile, status, error.message);
     }

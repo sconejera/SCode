@@ -1,0 +1,9 @@
+test(providers): add 403 error handling verification
+
+Create test to verify that HTTP 401/403 errors are correctly mapped to 'blocked' status
+in probeTools function when checking provider capabilities.
+
+The test confirms that authentication errors are properly handled as access issues
+rather than capability limitations, ensuring accurate profile capability reporting.
+
+Documentation included with detailed results of the test execution.

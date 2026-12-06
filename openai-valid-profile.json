@@ -1,0 +1,8 @@
+{
+  "id": "openai-test-profile-id",
+  "name": "openai-test-profile",
+  "protocol": "openai-chat",
+  "endpoint": "https://api.openai.com/v1",
+  "model": "gpt-4o-mini",
+  "maxOutputTokens": 4096
+}

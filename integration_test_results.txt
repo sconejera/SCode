@@ -1,0 +1,1 @@
+Integration test execution completed. See detailed report above.
