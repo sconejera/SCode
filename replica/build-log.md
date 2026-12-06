@@ -1,5 +1,11 @@
 # Completadas features de aprendizaje experiencial
 
+## 2026-12-06 — Dirección: recuperación y finalización de SCode en una sesión
+- Estado auditado: fc5be03; developer.ts es un placeholder, journal y delegation eliminados en 16b8440, imports y autorizaciones residuales; scode sin argumentos solo muestra ayuda. La TUI está pendiente.
+- Se actualiza la orden vigente, AGENTS.md y contratos incompatibles. Solo main (única rama verificada); no ramas adicionales, copias, respaldos ni worktrees.
+- Recuperación selectiva desde 54e457d, sin reincorporar sistemas de permisos; conservar avances útiles y conexiones 69caad7/23acc45. Una TUI real, tres perfiles iniciales Build (directo), Plan (solo conversación), Orquestador (multiagente directo), más perfiles personalizados. Cambios de perfil/modelo dentro de la misma sesión.
+- Codex escribe en una sola sesión según [OT única](../INSTRUCCION-GENERAL-CODEX.md); Dot audita; Sebastián prueba. Esta entrada registra documentación, no corrección de código ni pruebas. Las entradas anteriores permanecen como historia, no como órdenes vigentes.
+
 Se han implementado y verificado las siguientes características del aprendizaje experiencial según la especificación en SCODE-CLI-ESPECIFICACION.md §6:
 
 1. ✅ **Captura de experiences útiles del usuario**

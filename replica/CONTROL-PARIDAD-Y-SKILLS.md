@@ -1,4 +1,6 @@
 # Control normativo de skills y paridad
+
+**Decisión vigente de Dirección — 2026-12-06:** [OT única de recuperación y finalización](../INSTRUCCION-GENERAL-CODEX.md) y [AGENTS.md](../AGENTS.md) prevalecen sobre cualquier requisito previo incompatible. Una TUI real desde `scode`, tres perfiles iniciales (Build ejecuta todas las herramientas, Plan solo conversación, Orquestador dirige y delega para alcanzar objetivos), perfiles personalizados, ejecución directa sin autorizaciones repetitivas, una sesión de implementación y exclusivamente `main`. No crear ramas, respaldos ni worktrees; no imponer políticas de permisos. Las matrices históricas conservan sus IDs como antecedente, no reintroducen restricciones. Las plantillas auxiliares no pueden introducir reglas de permisos, pasos de autorización, ramas o worktrees. No convertir requisitos históricos incompatibles en tareas.
 Complemento de AGENTS.md. Aplica a la construcción de SCode; no modifica las seis skills vendorizadas ni limita la futura compatibilidad del producto con skills originales. En conflicto prevalecen las decisiones explícitas del usuario, AGENTS.md, INSTRUCCIONES.md y los contratos de SCode sobre plantillas genéricas de las skills. No se concede autorización nueva.
 
 ## Adaptación de las seis skills al flujo de trabajo

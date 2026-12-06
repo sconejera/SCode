@@ -1,5 +1,7 @@
 # SCode CLI
 
+**Dirección vigente (06-12-2026):** [orden única de recuperación y finalización](INSTRUCCION-GENERAL-CODEX.md). Un cliente TUI en terminal iniciado con `scode`, con Build (ejecución directa), Plan (solo chat), Orquestador (multiagente) y perfiles personalizados. Todos los proveedores configurables desde la TUI. Solo rama main; una sesión de implementación. No incorporar sistemas de autorización de herramientas. El estado actual requiere recuperación del motor y de la TUI; no se declara funcional.
+
 Agente de ingeniería de software orientado a objetivos, CLI-first, multimodelo y multiagente, con motor propio TypeScript/Bun y Desktop opcional. La meta es paridad funcional verificable con Claude Code, con APIs de modelos configurables y detección de herramientas por modelo. No depende de Claude Code, OpenCode u otro agente como motor.
 
 **Estado:** implementación iniciada con el bloque interno H0. Las matrices registran 117 requisitos y 117 casos de aceptación. La referencia documental de CLI es Claude Code v2.1.337. Cada superficie requiere su propia evidencia antes de acreditar paridad.
