@@ -1,9 +1,8 @@
-import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { evidence, listModels, probeTools, validateEnvironmentVariableName, validateProfile, type Capability, type ProviderProfile } from "../../../packages/providers/src/index.ts";
+import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { evidence, listModels, probeTools, updateCredentialRevision, validateEnvironmentVariableName, validateProfile, type Capability, type ProviderProfile } from "../../../packages/providers/src/index.ts";
 import { getCredential } from "../../../packages/platform/src/credentials.ts";
-import { connectProfile } from "./connect.ts";
-import { updateCredentialRevision } from "../../../packages/providers/src/profile.ts";
+import { connectionWithPrompt, connectProfile, pickConnectionModel, type ConnectionPrompt } from "./connect.ts";
 
 export const keyService = "SCode.ModelProfiles";
 const maxConfig = 1024 * 1024;
@@ -20,15 +19,25 @@ export function profiles(directory: string): ProviderProfile[] {
   return entries;
 }
 
-function saveProfile(directory: string, profile: ProviderProfile) {
-  const current = profiles(directory).filter((item) => item.id !== profile.id);
+function replaceProfiles(directory: string, entries: readonly ProviderProfile[]) {
+  const content = JSON.stringify(entries, null, 2) + "\n";
+  if (Buffer.byteLength(content) > maxConfig) throw new Error("La configuración de conexiones supera el tamaño admitido.");
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const temp = join(directory, ".profiles-" + crypto.randomUUID());
   try {
-    writeFileSync(temp, JSON.stringify([...current, profile], null, 2) + "\n", { flag: "wx", mode: 0o600 });
+    writeFileSync(temp, content, { flag: "wx", mode: 0o600 });
     renameSync(temp, join(directory, "profiles.json"));
   } finally {
     rmSync(temp, { force: true });
+  }
+}
+
+function saveProfile(directory: string, profile: ProviderProfile) {
+  const entries = profiles(directory);
+  if (entries.some((entry) => entry.id === profile.id)) {
+    replaceProfiles(directory, entries.map((entry) => entry.id === profile.id ? profile : entry));
+  } else {
+    replaceProfiles(directory, [...entries, profile]);
   }
 }
 
@@ -56,37 +65,109 @@ export async function profileSecret(profile: ProviderProfile): Promise<string | 
   return stored || await getCredential(profile.credential) || undefined;
 }
 
+function requiredProfile(directory: string, id: string | undefined): ProviderProfile {
+  const profile = selectProfile(directory, id);
+  if (!profile) throw new Error("Selecciona una conexión.");
+  return profile;
+}
+
+async function removeManagedCredential(name: string | undefined, remaining: readonly ProviderProfile[]): Promise<boolean | undefined> {
+  if (!name || !/^SCODE_API_[a-f0-9]{32}$/i.test(name) || remaining.some((entry) => entry.credential === name)) return undefined;
+  try { await Bun.secrets.delete({ service: keyService, name }); return true; }
+  catch { return false; }
+}
+
+async function persistConnection(directory: string, connected: { profile: ProviderProfile; secret?: string }, previous?: ProviderProfile) {
+  const { profile, secret } = connected;
+  const persist = () => {
+    const entries = profiles(directory);
+    const current = entries.find((entry) => entry.id === profile.id);
+    if (JSON.stringify(previous) !== JSON.stringify(current)) throw new Error("La conexión cambió durante la edición.");
+    const next = previous ? entries.map((entry) => entry.id === profile.id ? profile : entry) : [...entries, profile];
+    replaceProfiles(directory, next);
+    return next;
+  };
+  const name = profile.credential;
+  if (secret !== undefined) {
+    if (!name) throw new Error("La conexión no tiene una referencia para su credencial.");
+    try { await Bun.secrets.set({ service: keyService, name, value: secret, persist: "local" }); }
+    catch { throw new Error("El almacén de credenciales del sistema no pudo guardar la API Key."); }
+  }
+  let entries: ProviderProfile[];
+  try { entries = persist(); }
+  catch (error) {
+    if (secret !== undefined) await removeManagedCredential(name, []);
+    throw error;
+  }
+  if (previous?.credential !== name) await removeManagedCredential(previous?.credential, entries);
+  return profile;
+}
+
+export async function createConnection(directory: string, prompt: ConnectionPrompt, signal: AbortSignal, provider?: string) {
+  const connected = await connectionWithPrompt(prompt, profiles(directory).map((entry) => entry.id), signal, { provider, readSecret: profileSecret });
+  signal.throwIfAborted();
+  return persistConnection(directory, connected);
+}
+
+export async function editConnection(directory: string, id: string, prompt: ConnectionPrompt, signal: AbortSignal) {
+  const current = requiredProfile(directory, id);
+  const connected = await connectionWithPrompt(prompt, profiles(directory).map((entry) => entry.id), signal, { current, readSecret: profileSecret });
+  signal.throwIfAborted();
+  return persistConnection(directory, connected, current);
+}
+
+export async function removeConnection(directory: string, id: string) {
+  const entries = profiles(directory);
+  const profile = entries.find((entry) => entry.id === id);
+  if (!profile) throw new Error("Conexión '" + id + "' no encontrada.");
+  const remaining = entries.filter((entry) => entry.id !== id);
+  replaceProfiles(directory, remaining);
+  return { id, credentialRemoved: await removeManagedCredential(profile.credential, remaining) };
+}
+
+export async function connectionModels(directory: string, id: string, signal: AbortSignal) {
+  const profile = requiredProfile(directory, id);
+  return listModels(profile, await profileSecret(profile), signal);
+}
+
+export async function chooseConnectionModel(directory: string, id: string, prompt: ConnectionPrompt, signal: AbortSignal) {
+  const profile = requiredProfile(directory, id);
+  return pickConnectionModel(profile, prompt, signal, () => profileSecret(profile), profile.model);
+}
+
 export async function profileCommand(directory: string, [action, id, ...extra]: string[], signal: AbortSignal) {
   if (action === "list") return profiles(directory);
   if (action === "connect") {
-    if (extra.length) throw new Error("Uso: scode profile connect [amazon-bedrock].");
+    if (extra.length) throw new Error("Uso: scode profile connect [proveedor].");
     const connected = await connectProfile(id, profiles(directory).map(item => item.id), signal);
-    if (connected.secret !== undefined) {
-      await Bun.secrets.set({ service: keyService, name: connected.profile.credential!, value: connected.secret, persist: "local" });
-    }
-    saveProfile(directory, connected.profile);
-    return connected.profile;
+    return persistConnection(directory, connected);
   }
   if (action === "set") {
     if (!id) throw new Error("Uso: scode profile set <archivo JSON>.");
     
     // Validación segura del path para prevenir path traversal
-    const resolvedPath = join(process.cwd(), id);
-    const allowedDir = process.cwd();
+    const allowedDir = realpathSync(process.cwd());
+    const resolvedPath = resolve(allowedDir, id);
+    const within = (path: string) => {
+      const rel = relative(allowedDir, path);
+      return !isAbsolute(rel) && rel !== ".." && !rel.startsWith(".." + sep);
+    };
     
     // Verificar que el path resuelto esté dentro del directorio permitido
-    if (!resolvedPath.startsWith(allowedDir + "/") && resolvedPath !== allowedDir) {
+    if (!within(resolvedPath)) {
       throw new Error("Path fuera del directorio permitido.");
     }
     
-  const file = lstatSync(resolvedPath, { throwIfNoEntry: false });
+    const file = lstatSync(resolvedPath, { throwIfNoEntry: false });
     if (!file) throw new Error(`Archivo no encontrado: ${resolvedPath}`);
     if (!file.isFile() || file.size > maxConfig) throw new Error("Archivo de perfil inválido.");
-    const profile = validateProfile(JSON.parse(readFileSync(resolvedPath, "utf8")));
+    const actual = realpathSync(resolvedPath);
+    if (!within(actual)) throw new Error("Path fuera del directorio permitido.");
+    const profile = validateProfile(JSON.parse(readFileSync(actual, "utf8")));
     saveProfile(directory, profile);
     return profile;
   }
-  const profile = selectProfile(directory, id);
+  const profile = requiredProfile(directory, id);
   if (action === "declare") {
     const allowed: Capability[] = ["tools", "streaming", "parallelTools", "image", "audio", "video", "document"];
     if (!extra.length || extra.some((value) => !allowed.includes(value as Capability))) throw new Error("Indica capacidades válidas del perfil.");

@@ -136,7 +136,7 @@ export async function* frames(response: Response, mode: "sse" | "ndjson"): Async
     while (!done) {
       const next = await reader.read();
       done = next.done;
-      if (done) raw += decoder.decode();
+      if (next.done) raw += decoder.decode();
       else {
         total += next.value.byteLength;
         if (total > maxStream) throw new ProviderError("Flujo del proveedor demasiado grande.", "protocol");

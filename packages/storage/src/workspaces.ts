@@ -100,6 +100,8 @@ const migrations = [
      next_due INTEGER NOT NULL
    ) STRICT;
    CREATE INDEX routine_due ON routine(workspace_id, next_due);`,
+  `ALTER TABLE turn ADD COLUMN profile_id TEXT;
+   UPDATE turn SET lease_until=0 WHERE state='waiting_permission';`,
 ];
 
 export function openState(directory: string): WorkspaceStore & { db: Database } {
@@ -137,6 +139,9 @@ export function openState(directory: string): WorkspaceStore & { db: Database } 
       for (const [offset, migration] of migrations.slice(installed).entries()) {
         db.exec(migration);
         db.exec(`PRAGMA user_version = ${installed + offset + 1}`);
+      }
+      if (!db.query("SELECT 1 FROM pragma_table_info('tool_effect') WHERE name='idempotency_key'").get()) {
+        db.exec("ALTER TABLE tool_effect ADD COLUMN idempotency_key TEXT NOT NULL DEFAULT ''");
       }
     }).immediate();
 

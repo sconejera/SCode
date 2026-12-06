@@ -1,743 +1,207 @@
-import type { JsonObject, Json, Tool, ToolContext, ToolResult } from "../../core/src/contracts";
-import { runPiped } from "../../platform/src/process";
-import { workspacePath } from "./filesystem";
-import { createWorkspacePolicy, isOperationAllowed } from "./security";
 import { lstatSync } from "node:fs";
-import { ServiceLocator } from "../../core/src/ServiceLocator";
-import type { PermissionRequest } from "../../core/src/types";
+import { dirname } from "node:path";
+import type { JsonObject, Tool, ToolContext, ToolResult } from "../../core/src/contracts.ts";
+import { runPiped } from "../../platform/src/process.ts";
+import { workspacePath } from "./filesystem.ts";
 
-/**
- * Git tools implementation with comprehensive Git operations support
- */
+const text = { type: "string" };
+const flag = { type: "boolean" };
+const path = { type: "string", minLength: 1, maxLength: 1024 };
+const timeoutMs = { type: "integer", minimum: 1, maximum: 300_000 };
 
-// Helper function to validate Git arguments
-function text(args: JsonObject, key: string, fallback?: string): string {
-  const value = args[key] ?? fallback;
-  if (typeof value !== "string") throw new Error(`Argumento de texto no válido: ${key}`);
+function string(args: JsonObject, name: string, fallback?: string): string | undefined {
+  const value = args[name] ?? fallback;
+  if (value !== undefined && typeof value !== "string") throw new Error("Argumento de texto no válido: " + name);
   return value;
 }
 
-function integer(args: JsonObject, key: string, fallback: number, max: number): number {
-  const value = args[key] ?? fallback;
+function ref(args: JsonObject, name: string, fallback?: string): string | undefined {
+  const value = string(args, name, fallback);
+  if (value !== undefined && (!value || value.startsWith("-") || /[\x00-\x1f]/u.test(value))) {
+    throw new Error("Referencia Git no válida: " + name);
+  }
+  return value;
+}
+
+function required(value: string | undefined, label: string): string {
+  if (!value?.trim()) throw new Error("Falta " + label + " para Git.");
+  return value;
+}
+
+function boolean(args: JsonObject, name: string, fallback = false): boolean {
+  const value = args[name] ?? fallback;
+  if (typeof value !== "boolean") throw new Error("Argumento booleano no válido: " + name);
+  return value;
+}
+
+function integer(args: JsonObject, name: string, fallback: number, max: number): number {
+  const value = args[name] ?? fallback;
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1 || value > max) {
-    throw new Error(`Argumento numérico fuera de límite: ${key}`);
+    throw new Error("Argumento numérico fuera de límite: " + name);
   }
   return value;
 }
 
-function booleanArg(args: JsonObject, key: string, fallback: boolean = false): boolean {
-  const value = args[key];
-  if (value === undefined) return fallback;
-  if (typeof value !== "boolean") throw new Error(`Argumento booleano no válido: ${key}`);
-  return value;
+function paths(file: string | undefined): string[] {
+  return file ? ["--", file] : [];
 }
 
-// Schema helper function
-function objectSchema(properties: JsonObject, required: string[] = []): JsonObject {
-  return { type: "object", properties, required, additionalProperties: false };
+function status(stdout: string): JsonObject {
+  let branch = "";
+  let ahead = 0;
+  let behind = 0;
+  const untracked: string[] = [];
+  const modified: string[] = [];
+  const added: string[] = [];
+  const deleted: string[] = [];
+  const renamed: string[] = [];
+  const copied: string[] = [];
+  const records = stdout.split("\0");
+  for (let index = 0; index < records.length; index++) {
+    const record = records[index]!;
+    if (record.startsWith("## ")) {
+      const label = record.slice(3).replace(/^(?:No commits yet on |Initial commit on )/u, "");
+      branch = label.split(/\.\.\.| \[/u, 1)[0] ?? "";
+      ahead = Number(label.match(/\bahead (\d+)/u)?.[1] ?? 0);
+      behind = Number(label.match(/\bbehind (\d+)/u)?.[1] ?? 0);
+      continue;
+    }
+    if (record.length < 4) continue;
+    const code = record.slice(0, 2);
+    const file = record.slice(3);
+    if (code === "??") untracked.push(file);
+    if (code.includes("M")) modified.push(file);
+    if (code.includes("A")) added.push(file);
+    if (code.includes("D")) deleted.push(file);
+    if (code.includes("R")) renamed.push(file);
+    if (code.includes("C")) copied.push(file);
+    if (/[RC]/u.test(code)) index++;
+  }
+  return { branch, ahead, behind, untracked, modified, added, deleted, renamed, copied };
 }
 
-const pathSchema = { type: "string", minLength: 1, maxLength: 1024 };
-
-/**
- * Execute a Git command with proper security and environment setup
- */
-async function runGitCommand(
-  args: JsonObject, 
-  context: ToolContext, 
-  gitArgs: string[]
-): Promise<ToolResult> {
-  const cwd = workspacePath(context.root, text(args, "cwd", "."), false, 'execute');
-  
-  // Verify working directory exists
-  if (!lstatSync(cwd).isDirectory()) {
-    throw new Error("Directorio de trabajo debe ser un directorio válido.");
-  }
-  
-  // Check permissions using shared PermissionManager
-  if (!hasPermission) {
-    throw new Error("Permiso denegido para ejecutar comando Git.");
-  }
-  
-  // Security check
-  const policy = createWorkspacePolicy(context.root);
-  if (!isOperationAllowed("execute", cwd, policy)) {
-    throw new Error("Ejecución denegada en: " + cwd);
-  }
-  
-  // Set up Git environment variables for security
-  const env = {
-    GIT_OPTIONAL_LOCKS: "0",
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_CONFIG_GLOBAL: "/dev/null",
-    GIT_CEILING_DIRECTORIES: cwd,
-    GIT_TERMINAL_PROMPT: "0",
-    GIT_PAGER: "",
-    HOME: "/tmp"
+async function runGit(command: string, args: JsonObject, toolArgs: string[], context: ToolContext): Promise<ToolResult> {
+  const root = workspacePath(context.root, ".");
+  const cwd = workspacePath(root, string(args, "cwd", ".")!);
+  if (!lstatSync(cwd).isDirectory()) throw new Error("cwd debe ser un directorio.");
+  const file = command === "log" ? string(args, "path")
+    : ["add", "diff", "checkout", "reset"].includes(command) ? string(args, "filePath") : undefined;
+  if (file && !(command === "add" && boolean(args, "all"))) workspacePath(cwd, file, true);
+  const env: Record<string, string> = {
+    GIT_OPTIONAL_LOCKS: "0", GIT_CEILING_DIRECTORIES: dirname(root), GIT_TERMINAL_PROMPT: "0", GIT_PAGER: "",
   };
-
-  // Execute the Git command
+  for (const key of ["HOME", "XDG_CONFIG_HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "SSH_AUTH_SOCK"]) {
+    const value = process.env[key];
+    if (value) env[key] = value;
+  }
   const result = await runPiped({
-    argv: ["git", "-c", "core.fsmonitor=false", ...gitArgs],
-    cwd,
-    env,
-    signal: context.signal,
-    maxOutputBytes: 1024 * 1024, // 1MB limit
-    timeoutMs: integer(args, "timeoutMs", 30000, 300000) // 30s default, max 5min
+    argv: ["git", "--literal-pathspecs", "-c", "core.fsmonitor=false", command, ...toolArgs],
+    cwd, env, signal: context.signal, timeoutMs: integer(args, "timeoutMs", 30_000, 300_000),
+    maxOutputBytes: 1024 * 1024,
   });
+  const ok = result.exitCode === 0 && result.stopReason === null && result.outputDrained;
+  return { ok, output: { ...result, ...(ok && command === "status" ? status(result.stdout) : {}) } };
+}
 
+function tool(
+  command: string, description: string, options: JsonObject,
+  argumentsFor: (args: JsonObject) => string[], requiredOptions: string[] = [],
+): Tool {
   return {
-    ok: result.exitCode === 0 && result.stopReason === null && result.outputDrained,
-    output: {
-      exitCode: result.exitCode,
-      stdout: result.stdout,
-      stderr: result.stderr,
-      stopReason: result.stopReason
-    }
+    name: "git_" + command, description, effect: "process",
+    schema: { type: "object", properties: { cwd: path, timeoutMs, ...options }, required: requiredOptions, additionalProperties: false },
+    run(args, context) { return runGit(command, args, argumentsFor(args), context); },
   };
 }
 
-/**
- * Parse Git status output into structured data
- */
-function parseGitStatus(output: string): JsonObject {
-  const lines = output.trim().split('\n');
-  const status: JsonObject = {
-    branch: "",
-    ahead: 0,
-    behind: 0,
-    untracked: [],
-    modified: [],
-    added: [],
-    deleted: [],
-    renamed: [],
-    copied: []
-  };
-
-  for (const line of lines) {
-    if (line.startsWith("##")) {
-      // Branch information
-      const branchInfo = line.substring(3);
-      const branchMatch = branchInfo.match(/^(\S+?)(?:\.\.\.(\S+?))?(?: \[(?:ahead (\d+))?(?:, )?(?:behind (\d+))?\])?$/);
-      if (branchMatch) {
-        status.branch = branchMatch[1] || "";
-        if (branchMatch[3]) status.ahead = parseInt(branchMatch[3], 10);
-        if (branchMatch[4]) status.behind = parseInt(branchMatch[4], 10);
-      }
-    } else if (line.length >= 4) {
-      const statusCode = line.substring(0, 2);
-      const filePath = line.substring(3);
-      
-      switch (statusCode.charAt(0)) {
-        case '?':
-          (status.untracked as string[]).push(filePath);
-          break;
-        case 'M':
-          (status.modified as string[]).push(filePath);
-          break;
-        case 'A':
-          (status.added as string[]).push(filePath);
-          break;
-        case 'D':
-          (status.deleted as string[]).push(filePath);
-          break;
-        case 'R':
-          (status.renamed as string[]).push(filePath);
-          break;
-        case 'C':
-          (status.copied as string[]).push(filePath);
-          break;
-      }
-      
-      switch (statusCode.charAt(1)) {
-        case 'M':
-          if (!(status.modified as string[]).includes(filePath)) {
-            (status.modified as string[]).push(filePath);
-          }
-          break;
-        case 'D':
-          if (!(status.deleted as string[]).includes(filePath)) {
-            (status.deleted as string[]).push(filePath);
-          }
-          break;
-      }
-    }
-  }
-
-  return status;
-}
-
-/**
- * Parse Git log output into structured data
- */
-function parseGitLog(output: string): JsonObject[] {
-  if (!output.trim()) return [];
-  
-  const commits: JsonObject[] = [];
-  const entries = output.split('\0\0');
-  
-  for (const entry of entries) {
-    if (!entry.trim()) continue;
-    
-    const lines = entry.split('\0');
-    const commit: JsonObject = {};
-    
-    for (const line of lines) {
-      if (!line.includes(':')) continue;
-      
-      const colonIndex = line.indexOf(':');
-      const key = line.substring(0, colonIndex);
-      const value = line.substring(colonIndex + 1);
-      
-      commit[key] = value;
-    }
-    
-    if (Object.keys(commit).length > 0) {
-      commits.push(commit);
-    }
-  }
-  
-  return commits;
-}
-
-/**
- * Git status tool - shows repository status
- */
-async function gitStatus(args: JsonObject, context: ToolContext): Promise<ToolResult> {
-  const result = await runGitCommand(args, context, [
-    "status", "--porcelain=v2", "--branch", "--untracked-files=all"
-  ]);
-  
-  if (result.ok && typeof result.output === "object" && result.output !== null) {
-    const output = result.output as JsonObject;
-    if (typeof output.stdout === "string") {
-      return {
-        ok: true,
-        output: parseGitStatus(output.stdout)
-      };
-    }
-  }
-  
-  return result;
-}
-
-/**
- * Git diff tool - shows differences
- */
-async function gitDiff(args: JsonObject, context: ToolContext): Promise<ToolResult> {
-  const staged = booleanArg(args, "staged", false);
-  const filePath = args.filePath ? text(args, "filePath") : null;
-  
-  const gitArgs = ["diff", "--no-ext-diff", "--no-textconv"];
-  if (staged) gitArgs.push("--cached");
-  if (filePath) gitArgs.push("--", filePath);
-  
-  return await runGitCommand(args, context, gitArgs);
-}
-
-/**
- * Git commit tool - commits changes
- */
-async function gitCommit(args: JsonObject, context: ToolContext): Promise<ToolResult> {
-  const message = text(args, "message");
-  const allowEmpty = booleanArg(args, "allowEmpty", false);
-  
-  // Validate commit message
-  if (!message.trim()) {
-    throw new Error("Mensaje de commit requerido");
-  }
-  
-  const gitArgs = ["commit", "-m", message];
-  if (allowEmpty) gitArgs.push("--allow-empty");
-  
-  return await runGitCommand(args, context, gitArgs);
-}
-
-/**
- * Git push tool - pushes changes to remote
- */
-async function gitPush(args: JsonObject, context: ToolContext): Promise<ToolResult> {
-  const remote = args.remote ? text(args, "remote") : "origin";
-  const branch = args.branch ? text(args, "branch") : null;
-  const setUpstream = booleanArg(args, "setUpstream", false);
-  const force = booleanArg(args, "force", false);
-  
-  const gitArgs = ["push"];
-  if (setUpstream) gitArgs.push("-u");
-  if (force) gitArgs.push("--force");
-  gitArgs.push(remote);
-  if (branch) gitArgs.push(branch);
-  
-  return await runGitCommand(args, context, gitArgs);
-}
-
-/**
- * Git pull tool - pulls changes from remote
- */
-async function gitPull(args: JsonObject, context: ToolContext): Promise<ToolResult> {
-  const remote = args.remote ? text(args, "remote") : "origin";
-  const branch = args.branch ? text(args, "branch") : null;
-  const rebase = booleanArg(args, "rebase", false);
-  
-  const gitArgs = ["pull"];
-  if (rebase) gitArgs.push("--rebase");
-  gitArgs.push(remote);
-  if (branch) gitArgs.push(branch);
-  
-  return await runGitCommand(args, context, gitArgs);
-}
-
-/**
- * Git checkout tool - switches branches or restores files
- */
-async function gitCheckout(args: JsonObject, context: ToolContext): Promise<ToolResult> {
-  const branch = args.branch ? text(args, "branch") : null;
-  const filePath = args.filePath ? text(args, "filePath") : null;
-  const createBranch = booleanArg(args, "create", false);
-  
-  if (!branch && !filePath) {
-    throw new Error("Debe especificar una rama o archivo para checkout");
-  }
-  
-  const gitArgs = ["checkout"];
-  if (createBranch && branch) gitArgs.push("-b");
-  if (branch) gitArgs.push(branch);
-  if (filePath) gitArgs.push("--", filePath);
-  
-  return await runGitCommand(args, context, gitArgs);
-}
-
-/**
- * Git log tool - shows commit history
- */
-async function gitLog(args: JsonObject, context: ToolContext): Promise<ToolResult> {
-  const limit = integer(args, "limit", 10, 100);
-  const format = args.format ? text(args, "format") : "fuller";
-  const branch = args.branch ? text(args, "branch") : null;
-  const author = args.author ? text(args, "author") : null;
-  const since = args.since ? text(args, "since") : null;
-  const path = args.path ? text(args, "path") : null;
-  
-  const gitArgs = [
-    "log",
-    `--max-count=${limit}`,
-    `--format=${format}`
-  ];
-  
-  if (author) gitArgs.push(`--author=${author}`);
-  if (since) gitArgs.push(`--since=${since}`);
-  if (branch) gitArgs.push(branch);
-  if (path) gitArgs.push("--", path);
-  
-  return await runGitCommand(args, context, gitArgs);
-}
-
-/**
- * Git branch tool - list, create, or delete branches
- */
-async function gitBranch(args: JsonObject, context: ToolContext): Promise<ToolResult> {
-  const list = booleanArg(args, "list", true);
-  const create = args.create ? text(args, "create") : null;
-  const deleteBranch = args.delete ? text(args, "delete") : null;
-  const move = args.move ? text(args, "move") : null;
-  const force = booleanArg(args, "force", false);
-  
-  const gitArgs = ["branch"];
-  
-  if (create) {
-    gitArgs.push(create);
-  } else if (deleteBranch) {
-    gitArgs.push(force ? "-D" : "-d", deleteBranch);
-  } else if (move) {
-    gitArgs.push(force ? "-M" : "-m", move);
-  } else if (list) {
-    // Just list branches
-    gitArgs.push("-v"); // verbose output
-  }
-  
-  return await runGitCommand(args, context, gitArgs);
-}
-
-/**
- * Git merge tool - merge branches
- */
-async function gitMerge(args: JsonObject, context: ToolContext): Promise<ToolResult> {
-  const branch = args.branch ? text(args, "branch") : null;
-  const noCommit = booleanArg(args, "noCommit", false);
-  const squash = booleanArg(args, "squash", false);
-  const noFastForward = booleanArg(args, "noFastForward", false);
-  
-  if (!branch) {
-    throw new Error("Debe especificar una rama para merge");
-  }
-  
-  const gitArgs = ["merge"];
-  if (noCommit) gitArgs.push("--no-commit");
-  if (squash) gitArgs.push("--squash");
-  if (noFastForward) gitArgs.push("--no-ff");
-  gitArgs.push(branch);
-  
-  return await runGitCommand(args, context, gitArgs);
-}
-
-/**
- * Git add tool - add file contents to index
- */
-async function gitAdd(args: JsonObject, context: ToolContext): Promise<ToolResult> {
-  const filePath = args.filePath ? text(args, "filePath") : ".";
-  const all = booleanArg(args, "all", false);
-  
-  const gitArgs = ["add"];
-  if (all) {
-    gitArgs.push("--all");
-  } else {
-    gitArgs.push("--", filePath);
-  }
-  
-  return await runGitCommand(args, context, gitArgs);
-}
-
-/**
- * Git reset tool - reset current HEAD to specified state
- */
-async function gitReset(args: JsonObject, context: ToolContext): Promise<ToolResult> {
-  const mode = args.mode ? text(args, "mode") : "mixed"; // soft, mixed, hard
-  const commit = args.commit ? text(args, "commit") : "HEAD";
-  const filePath = args.filePath ? text(args, "filePath") : null;
-  
-  const gitArgs = ["reset"];
-  
-  switch (mode) {
-    case "soft":
-      gitArgs.push("--soft");
-      break;
-    case "hard":
-      gitArgs.push("--hard");
-      break;
-    case "mixed":
-      gitArgs.push("--mixed");
-      break;
-    default:
-      throw new Error("Modo no válido. Use: soft, mixed, o hard");
-  }
-  
-  gitArgs.push(commit);
-  if (filePath) gitArgs.push("--", filePath);
-  
-  return await runGitCommand(args, context, gitArgs);
-}
-
-/**
- * Git remote tool - manage remote repositories
- */
-async function gitRemote(args: JsonObject, context: ToolContext): Promise<ToolResult> {
-  const action = args.action ? text(args, "action") : "list"; // list, add, remove
-  const name = args.name ? text(args, "name") : null;
-  const url = args.url ? text(args, "url") : null;
-  
-  const gitArgs = ["remote"];
-  
-  switch (action) {
-    case "list":
-      gitArgs.push("-v");
-      break;
-    case "add":
-      if (!name || !url) {
-        throw new Error("Nombre y URL requeridos para agregar remoto");
-      }
-      gitArgs.push("add", name, url);
-      break;
-    case "remove":
-      if (!name) {
-        throw new Error("Nombre requerido para remover remoto");
-      }
-      gitArgs.push("remove", name);
-      break;
-    default:
-      throw new Error("Acción no válida. Use: list, add, o remove");
-  }
-  
-  return await runGitCommand(args, context, gitArgs);
-}
-
-/**
- * Git stash tool - stash changes
- */
-async function gitStash(args: JsonObject, context: ToolContext): Promise<ToolResult> {
-  const action = args.action ? text(args, "action") : "save"; // save, pop, list, drop
-  const message = args.message ? text(args, "message") : null;
-  const stashRef = args.stashRef ? text(args, "stashRef") : null;
-  
-  const gitArgs = ["stash", action];
-  
-  if (action === "save" && message) {
-    gitArgs.push(message);
-  } else if ((action === "pop" || action === "drop") && stashRef) {
-    gitArgs.push(stashRef);
-  }
-  
-  return await runGitCommand(args, context, gitArgs);
-}
-
-/**
- * Git fetch tool - download objects and refs from remote
- */
-async function gitFetch(args: JsonObject, context: ToolContext): Promise<ToolResult> {
-  const remote = args.remote ? text(args, "remote") : null;
-  const prune = booleanArg(args, "prune", false);
-  const all = booleanArg(args, "all", false);
-  
-  const gitArgs = ["fetch"];
-  if (prune) gitArgs.push("--prune");
-  if (all) gitArgs.push("--all");
-  if (remote && !all) gitArgs.push(remote);
-  
-  return await runGitCommand(args, context, gitArgs);
-}
-
-/**
- * Git tag tool - create, list, or delete tags
- */
-async function gitTag(args: JsonObject, context: ToolContext): Promise<ToolResult> {
-  const list = booleanArg(args, "list", true);
-  const create = args.create ? text(args, "create") : null;
-  const deleteTag = args.delete ? text(args, "delete") : null;
-  const message = args.message ? text(args, "message") : null;
-  const annotated = booleanArg(args, "annotated", false);
-  
-  const gitArgs = ["tag"];
-  
-  if (create) {
-    if (annotated || message) {
-      gitArgs.push("-a");
-      if (message) gitArgs.push("-m", message);
-    }
-    gitArgs.push(create);
-  } else if (deleteTag) {
-    gitArgs.push("-d", deleteTag);
-  } else if (list) {
-    // Just list tags
-  } else {
-    gitArgs.push("-l"); // list if not specified
-  }
-  
-  return await runGitCommand(args, context, gitArgs);
-}
-
-// Schema definitions
-const gitStatusSchema = objectSchema({});
-const gitDiffSchema = objectSchema({ 
-  staged: { type: "boolean" }, 
-  filePath: pathSchema 
-});
-const gitCommitSchema = objectSchema({ 
-  message: { type: "string", minLength: 1 }, 
-  allowEmpty: { type: "boolean" },
-  cwd: pathSchema,
-  timeoutMs: { type: "integer", minimum: 1, maximum: 300000 }
-}, ["message"]);
-const gitPushSchema = objectSchema({ 
-  remote: { type: "string" }, 
-  branch: { type: "string" }, 
-  setUpstream: { type: "boolean" },
-  force: { type: "boolean" },
-  cwd: pathSchema,
-  timeoutMs: { type: "integer", minimum: 1, maximum: 300000 }
-});
-const gitPullSchema = objectSchema({ 
-  remote: { type: "string" }, 
-  branch: { type: "string" }, 
-  rebase: { type: "boolean" },
-  cwd: pathSchema,
-  timeoutMs: { type: "integer", minimum: 1, maximum: 300000 }
-});
-const gitCheckoutSchema = objectSchema({ 
-  branch: { type: "string" }, 
-  filePath: pathSchema,
-  create: { type: "boolean" },
-  cwd: pathSchema,
-  timeoutMs: { type: "integer", minimum: 1, maximum: 300000 }
-});
-const gitLogSchema = objectSchema({ 
-  limit: { type: "integer", minimum: 1, maximum: 100 },
-  format: { type: "string" },
-  branch: { type: "string" },
-  author: { type: "string" },
-  since: { type: "string" },
-  path: pathSchema,
-  cwd: pathSchema,
-  timeoutMs: { type: "integer", minimum: 1, maximum: 300000 }
-});
-const gitBranchSchema = objectSchema({ 
-  list: { type: "boolean" },
-  create: { type: "string" },
-  delete: { type: "string" },
-  move: { type: "string" },
-  force: { type: "boolean" },
-  cwd: pathSchema,
-  timeoutMs: { type: "integer", minimum: 1, maximum: 300000 }
-});
-const gitMergeSchema = objectSchema({ 
-  branch: { type: "string" },
-  noCommit: { type: "boolean" },
-  squash: { type: "boolean" },
-  noFastForward: { type: "boolean" },
-  cwd: pathSchema,
-  timeoutMs: { type: "integer", minimum: 1, maximum: 300000 }
-}, ["branch"]);
-const gitAddSchema = objectSchema({ 
-  filePath: pathSchema,
-  all: { type: "boolean" },
-  cwd: pathSchema,
-  timeoutMs: { type: "integer", minimum: 1, maximum: 300000 }
-});
-const gitResetSchema = objectSchema({ 
-  mode: { type: "string", enum: ["soft", "mixed", "hard"] },
-  commit: { type: "string" },
-  filePath: pathSchema,
-  cwd: pathSchema,
-  timeoutMs: { type: "integer", minimum: 1, maximum: 300000 }
-});
-const gitRemoteSchema = objectSchema({ 
-  action: { type: "string", enum: ["list", "add", "remove"] },
-  name: { type: "string" },
-  url: { type: "string" },
-  cwd: pathSchema,
-  timeoutMs: { type: "integer", minimum: 1, maximum: 300000 }
-});
-const gitStashSchema = objectSchema({ 
-  action: { type: "string", enum: ["save", "pop", "list", "drop"] },
-  message: { type: "string" },
-  stashRef: { type: "string" },
-  cwd: pathSchema,
-  timeoutMs: { type: "integer", minimum: 1, maximum: 300000 }
-});
-const gitFetchSchema = objectSchema({ 
-  remote: { type: "string" },
-  prune: { type: "boolean" },
-  all: { type: "boolean" },
-  cwd: pathSchema,
-  timeoutMs: { type: "integer", minimum: 1, maximum: 300000 }
-});
-const gitTagSchema = objectSchema({ 
-  list: { type: "boolean" },
-  create: { type: "string" },
-  delete: { type: "string" },
-  message: { type: "string" },
-  annotated: { type: "boolean" },
-  cwd: pathSchema,
-  timeoutMs: { type: "integer", minimum: 1, maximum: 300000 }
-});
-
-/**
- * Export Git tools for registration in the ToolRegistry
- */
 export function gitTools(): Tool[] {
   return [
-    {
-      name: "git_status",
-      description: "Muestra el estado detallado del repositorio Git, incluyendo ramas, cambios y seguimiento.",
-      effect: "process",
-      schema: gitStatusSchema,
-      run: gitStatus
-    },
-    {
-      name: "git_diff",
-      description: "Muestra diferencias entre el árbol de trabajo y el índice o entre revisiones.",
-      effect: "process",
-      schema: gitDiffSchema,
-      run: gitDiff
-    },
-    {
-      name: "git_commit",
-      description: "Registra cambios en el repositorio con un mensaje de commit.",
-      effect: "process",
-      schema: gitCommitSchema,
-      run: gitCommit
-    },
-    {
-      name: "git_push",
-      description: "Actualiza referencias remotas junto con objetos asociados.",
-      effect: "process",
-      schema: gitPushSchema,
-      run: gitPush
-    },
-    {
-      name: "git_pull",
-      description: "Incorpora cambios de un repositorio remoto.",
-      effect: "process",
-      schema: gitPullSchema,
-      run: gitPull
-    },
-    {
-      name: "git_checkout",
-      description: "Cambia ramas o restaura archivos del árbol de trabajo.",
-      effect: "process",
-      schema: gitCheckoutSchema,
-      run: gitCheckout
-    },
-    {
-      name: "git_log",
-      description: "Muestra historial de commits con filtros y formatos personalizados.",
-      effect: "process",
-      schema: gitLogSchema,
-      run: gitLog
-    },
-    {
-      name: "git_branch",
-      description: "Lista, crea o elimina ramas del repositorio.",
-      effect: "process",
-      schema: gitBranchSchema,
-      run: gitBranch
-    },
-    {
-      name: "git_merge",
-      description: "Une una o más historiales de desarrollo juntos.",
-      effect: "process",
-      schema: gitMergeSchema,
-      run: gitMerge
-    },
-    {
-      name: "git_add",
-      description: "Agrega contenido de archivos al índice para el próximo commit.",
-      effect: "process",
-      schema: gitAddSchema,
-      run: gitAdd
-    },
-    {
-      name: "git_reset",
-      description: "Restablece el HEAD actual a un estado específico.",
-      effect: "process",
-      schema: gitResetSchema,
-      run: gitReset
-    },
-    {
-      name: "git_remote",
-      description: "Administra conjuntos de repositorios rastreados.",
-      effect: "process",
-      schema: gitRemoteSchema,
-      run: gitRemote
-    },
-    {
-      name: "git_stash",
-      description: "Guarda temporalmente cambios sin hacer commit.",
-      effect: "process",
-      schema: gitStashSchema,
-      run: gitStash
-    },
-    {
-      name: "git_fetch",
-      description: "Descarga objetos y referencias de otro repositorio.",
-      effect: "process",
-      schema: gitFetchSchema,
-      run: gitFetch
-    },
-    {
-      name: "git_tag",
-      description: "Crea, lista o elimina etiquetas de objetos.",
-      effect: "process",
-      schema: gitTagSchema,
-      run: gitTag
-    }
+    tool("status", "Muestra la rama y cambios del repositorio.", {},
+      () => ["--porcelain=v1", "-z", "--branch", "--untracked-files=all"]),
+    tool("diff", "Muestra diferencias del árbol de trabajo o del índice.", { staged: flag, filePath: path },
+      (args) => ["--no-ext-diff", "--no-textconv", ...(boolean(args, "staged") ? ["--cached"] : []), ...paths(string(args, "filePath"))]),
+    tool("commit", "Registra cambios con un mensaje de commit.", { message: { ...text, minLength: 1 }, allowEmpty: flag },
+      (args) => ["-m", required(string(args, "message"), "el mensaje"), ...(boolean(args, "allowEmpty") ? ["--allow-empty"] : [])], ["message"]),
+    tool("push", "Publica referencias en un remoto.", { remote: text, branch: text, setUpstream: flag, force: flag },
+      (args) => [...(boolean(args, "setUpstream") ? ["-u"] : []), ...(boolean(args, "force") ? ["--force"] : []),
+        ref(args, "remote", "origin")!, ...(ref(args, "branch") ? [ref(args, "branch")!] : [])]),
+    tool("pull", "Incorpora cambios de un remoto.", { remote: text, branch: text, rebase: flag },
+      (args) => [...(boolean(args, "rebase") ? ["--rebase"] : []), ref(args, "remote", "origin")!,
+        ...(ref(args, "branch") ? [ref(args, "branch")!] : [])]),
+    tool("checkout", "Cambia de rama o restaura un archivo.", { branch: text, filePath: path, create: flag },
+      (args) => {
+        const branch = ref(args, "branch");
+        const file = string(args, "filePath");
+        if (!branch && !file) throw new Error("Para checkout indica rama o archivo.");
+        return [...(branch ? [...(boolean(args, "create") ? ["-b"] : []), branch] : []), ...paths(file)];
+      }),
+    tool("log", "Muestra historial de commits.", { limit: { type: "integer", minimum: 1, maximum: 100 }, format: text,
+      branch: text, author: text, since: text, path },
+      (args) => {
+        const branch = ref(args, "branch");
+        const author = string(args, "author");
+        const since = string(args, "since");
+        return ["--max-count=" + integer(args, "limit", 10, 100), "--format=" + string(args, "format", "fuller"),
+          ...(author ? ["--author=" + author] : []), ...(since ? ["--since=" + since] : []),
+          ...(branch ? [branch] : []), ...paths(string(args, "path"))];
+      }),
+    tool("branch", "Lista, crea, mueve o elimina ramas.", { list: flag, create: text, delete: text, move: text, force: flag },
+      (args) => {
+        const create = ref(args, "create");
+        const remove = ref(args, "delete");
+        const move = ref(args, "move");
+        if (create) return [create];
+        if (remove) return [boolean(args, "force") ? "-D" : "-d", remove];
+        if (move) return [boolean(args, "force") ? "-M" : "-m", move];
+        return boolean(args, "list", true) ? ["-v"] : [];
+      }),
+    tool("merge", "Fusiona una rama o revisión.", { branch: text, noCommit: flag, squash: flag, noFastForward: flag },
+      (args) => [...(boolean(args, "noCommit") ? ["--no-commit"] : []), ...(boolean(args, "squash") ? ["--squash"] : []),
+        ...(boolean(args, "noFastForward") ? ["--no-ff"] : []), required(ref(args, "branch"), "la rama")], ["branch"]),
+    tool("add", "Añade cambios al índice.", { filePath: path, all: flag },
+      (args) => boolean(args, "all") ? ["--all"] : paths(string(args, "filePath", "."))),
+    tool("reset", "Restablece el índice o HEAD al destino indicado.", { mode: { type: "string", enum: ["soft", "mixed", "hard"] }, commit: text, filePath: path },
+      (args) => {
+        const mode = string(args, "mode", "mixed")!;
+        if (!["soft", "mixed", "hard"].includes(mode)) throw new Error("Modo de reset no válido.");
+        const commit = ref(args, "commit", "HEAD")!;
+        const file = string(args, "filePath");
+        if (!file) return ["--" + mode, commit];
+        if (mode !== "mixed") throw new Error("El reset de archivo acepta el modo mixed.");
+        return [commit, "--", file];
+      }),
+    tool("remote", "Lista, agrega o elimina remotos.", { action: { type: "string", enum: ["list", "add", "remove"] }, name: text, url: text },
+      (args) => {
+        const action = string(args, "action", "list");
+        if (action === "list") return ["-v"];
+        if (action === "add") return ["add", required(ref(args, "name"), "el nombre"), required(ref(args, "url"), "la URL")];
+        if (action === "remove") return ["remove", required(ref(args, "name"), "el nombre")];
+        throw new Error("Acción de remoto no válida.");
+      }),
+    tool("stash", "Guarda, recupera, lista o elimina cambios en stash.", { action: { type: "string", enum: ["save", "pop", "list", "drop"] }, message: text, stashRef: text },
+      (args) => {
+        const action = string(args, "action", "save");
+        const message = string(args, "message");
+        const stash = ref(args, "stashRef");
+        if (action === "save") return ["push", ...(message ? ["-m", message] : [])];
+        if (action === "list") return ["list"];
+        if (action === "pop" || action === "drop") return [action, ...(stash ? [stash] : [])];
+        throw new Error("Acción de stash no válida.");
+      }),
+    tool("fetch", "Descarga referencias de remotos.", { remote: text, prune: flag, all: flag },
+      (args) => {
+        const all = boolean(args, "all");
+        const remote = ref(args, "remote");
+        return [...(boolean(args, "prune") ? ["--prune"] : []), ...(all ? ["--all"] : remote ? [remote] : [])];
+      }),
+    tool("tag", "Lista, crea o elimina etiquetas.", { list: flag, create: text, delete: text, message: text, annotated: flag },
+      (args) => {
+        const create = ref(args, "create");
+        const remove = ref(args, "delete");
+        const message = string(args, "message");
+        if (create) return [...(boolean(args, "annotated") || message ? ["-a"] : []), ...(message ? ["-m", message] : []), create];
+        if (remove) return ["-d", remove];
+        return boolean(args, "list", true) ? [] : ["-l"];
+      }),
   ];
 }

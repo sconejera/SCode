@@ -30,7 +30,7 @@ test("H0-SQL: guarda el workspace y abre de nuevo el mismo archivo SQLite", () =
   try {
     saved = db.register(root);
     expect(db.register(root)).toEqual(saved);
-    expect(db.inspect()).toEqual({ version: 3, journalMode: "wal", foreignKeys: true });
+    expect(db.inspect()).toEqual({ version: 4, journalMode: "wal", foreignKeys: true });
   } finally {
     db.close();
   }
@@ -146,7 +146,6 @@ test("H0-001: acota la espera si falla la terminación y no se confirma la salid
     exited: Promise.withResolvers<number>().promise,
     signalCode: null,
     unref() { unreferenced = true; },
-    pid: process.pid,
   }, { timeoutMs: 25 }, () => { throw new Error("Terminación rechazada"); });
 
   expect(await lifecycle.finish(Promise.withResolvers<boolean>().promise)).toEqual({
@@ -160,7 +159,6 @@ test("H0-001: informa salida desconocida aunque se haya aceptado la orden de ter
   const signal = new AbortController();
   const lifecycle = supervise({
     exited: Promise.withResolvers<number>().promise, signalCode: null, unref() {},
-    pid: process.pid,
   }, { timeoutMs: 30000, signal: signal.signal }, () => "tree_requested");
 
   signal.abort();
@@ -189,7 +187,7 @@ test("H0-002: cancelar después de observar la salida del padre todavía solicit
   const signal = new AbortController();
   const root = Promise.withResolvers<number>();
   const terminationRequests: boolean[] = [];
-  const lifecycle = supervise({ exited: root.promise, signalCode: null, unref() {}, pid: process.pid },
+  const lifecycle = supervise({ exited: root.promise, signalCode: null, unref() {} },
     { timeoutMs: 30000, signal: signal.signal }, (rootExited) => {
       terminationRequests.push(rootExited);
       return "tree_requested";
@@ -220,7 +218,7 @@ test.skipIf(process.platform === "win32")("H0-004: un huérfano POSIX que retien
 }, 11000);
 
 test("H0-003 / H0-004: salir con código 0 y ver el marcador no acredita un flujo PTY incompleto", async () => {
-  const lifecycle = supervise({ exited: Promise.resolve(0), signalCode: null, unref() {}, pid: process.pid },
+  const lifecycle = supervise({ exited: Promise.resolve(0), signalCode: null, unref() {} },
     { timeoutMs: 30000 }, (rootExited) => rootExited ? "none" : "failed");
   const result = await lifecycle.finish(Promise.withResolvers<boolean>().promise);
   expect(result).toMatchObject({ exitCode: 0, stopReason: "output_incomplete", outputDrained: false });

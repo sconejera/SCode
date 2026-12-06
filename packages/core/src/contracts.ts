@@ -34,9 +34,9 @@ export interface ModelAdapter {
 export interface Goal { objective: string; criteria: string[] }
 export type OutcomeState = "achieved" | "partial" | "blocked" | "cancelled" | "failed" | "unverified";
 export interface Outcome { status: OutcomeState; summary: string; evidence: string[] }
-export type TurnState = "queued" | "running" | "waiting_permission" | "completed" | "failed" | "cancelled" | "interrupted";
+export type TurnState = "queued" | "running" | "completed" | "failed" | "cancelled" | "interrupted";
 export type TaskState = TurnState; // Uses same semantics as TurnState with parentTurnId
-export type ToolState = "proposed" | "awaiting_permission" | "denied" | "ready" | "executing" | "succeeded" | "failed" | "cancelled" | "outcome_unknown";
+export type ToolState = "proposed" | "ready" | "executing" | "succeeded" | "failed" | "cancelled" | "outcome_unknown";
 
 export interface TaskRow {
   id: string;

@@ -14,7 +14,7 @@ button.primary{background:var(--accent);color:#0e2820;border-color:var(--accent)
 button:disabled{opacity:.5;cursor:default}:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .row{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;margin-top:.7rem}.grid{display:grid;grid-template-columns:minmax(15rem,1fr) minmax(19rem,1.6fr);gap:1rem}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:24rem;overflow:auto;background:var(--bg);padding:.8rem;border-radius:6px}
-#status{margin:.25rem 0;color:var(--muted)}.permission{border-top:1px solid var(--border);padding:.55rem 0}.permission p{margin:.3rem 0}
+#status{margin:.25rem 0;color:var(--muted)}
 [hidden]{display:none!important}@media(max-width:730px){.grid{grid-template-columns:1fr}}
 </style></head><body><main><header><h1>SCode</h1><span id="status" role="status">Acceso requerido</span></header>
 <section id="auth"><h2>Conectar al workspace</h2><form id="login"><label for="token">Token de acceso</label><input type="password" id="token" autocomplete="off" required><div class="row"><button class="primary">Conectar</button></div></form></section>
@@ -23,7 +23,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:24rem;overflow:auto;b
 <label for="session">Sesión</label><select id="session"><option value="">Nueva sesión</option></select>
 <div class="row"><button class="primary">Ejecutar</button><button type="button" id="reload">Actualizar sesiones</button></div></form></section>
 <section><h2>Ejecuciones</h2><label for="jobs">Seguimiento</label><select id="jobs"></select><div class="row"><button id="cancel">Cancelar</button><button id="open">Leer sesión</button></div></section></div>
-<div><section id="permissions" hidden><h2>Permisos pendientes</h2><div id="pending"></div></section>
+<div>
 <section><h2>Actividad</h2><pre id="log" tabindex="0" aria-label="Registro de ejecución"></pre></section></div></div></div>
 <script src="/ui.js" defer></script></main></body></html>
 `;
@@ -31,7 +31,6 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:24rem;overflow:auto;b
 export const webScript = String.raw`
 const el = id => document.getElementById(id);
 let token = "", job = "", cursor = 0, busy = false;
-const decisions = new Set();
 const log = el("log");
 function status(text) { el("status").textContent = text; }
 async function api(path, method = "GET", body) {
@@ -58,23 +57,8 @@ async function refresh() {
   if (job) el("jobs").value = job;
 }
 function track(id) {
-  job = id; cursor = 0; decisions.clear();
-  el("pending").replaceChildren(); el("permissions").hidden = true; log.textContent = "";
-}
-function approval(frame, jobId) {
-  if (decisions.has(frame.question)) return; decisions.add(frame.question);
-  const row = document.createElement("div"); row.className = "permission";
-  const label = document.createElement("p"); label.textContent = frame.tool + " · " + JSON.stringify(frame.args); row.append(label);
-  for (const allow of [true,false]) {
-    const button = document.createElement("button"); button.textContent = allow ? "Permitir" : "Denegar";
-    button.addEventListener("click", async () => {
-      try { await api("jobs/" + jobId + "/permission", "POST", {question:frame.question,allow}); row.remove();
-        el("permissions").hidden = !el("pending").childElementCount; }
-      catch (error) { status(error.message); }
-    });
-    row.append(button);
-  }
-  el("pending").append(row); el("permissions").hidden = false;
+  job = id; cursor = 0;
+  log.textContent = "";
 }
 async function poll() {
   if (!job || busy) return;
@@ -85,14 +69,13 @@ async function poll() {
     if (selected !== job) return;
     if (data.truncated) append("Parte del registro en vivo expiró. Consulta la sesión durable.");
     for (const frame of data.events) {
-      if (frame.type === "approval.requested") approval(frame.data, selected);
-      else if (frame.type === "model.finished") append(frame.data.payload?.text || "");
+      if (frame.type === "model.finished") append(frame.data.payload?.text || "");
       else if (frame.type === "turn.finished") append(frame.data.payload?.status + " · " + frame.data.payload?.summary);
       else append(frame.type + " " + JSON.stringify(frame.data.payload || frame.data).slice(0,900));
     }
     cursor = data.cursor;
     el("cancel").disabled = data.status !== "running";
-    if (data.status === "finished") { el("permissions").hidden = true; status("Ejecución finalizada"); }
+    if (data.status === "finished") status("Ejecución finalizada");
   } catch (error) { status(error.message); }
   finally { busy = false; }
 }

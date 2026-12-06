@@ -1,12 +1,11 @@
 import { expect, test } from "bun:test";
-import { mkdirSync as nodeMkdirSync, mkdtempSync, rmSync, writeFileSync, symlinkSync, readFileSync } from "node:fs";
+import { mkdirSync as nodeMkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync, symlinkSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { workspacePath, readWorkspaceFile, replaceFile } from "../packages/tools/src/filesystem.ts";
-import { createWorkspacePolicy, isOperationAllowed } from "../packages/tools/src/security.ts";
+import { hashBytes, workspacePath, readWorkspaceFile, replaceFile } from "../packages/tools/src/filesystem.ts";
 
 function createTestWorkspace() {
-  const directory = mkdtempSync(join(tmpdir(), "scode-security-test-"));
+  const directory = realpathSync.native(mkdtempSync(join(tmpdir(), "scode-security-test-")));
   const root = join(directory, "workspace");
   nodeMkdirSync(root, { recursive: true });
   return { root, directory, close: () => rmSync(directory, { recursive: true, force: true }) };
@@ -49,7 +48,7 @@ test("SEC-02: Symbolic link containment", () => {
     
     // Create a symlink pointing outside
     const symlinkPath = join(root, "link-to-outside");
-    symlinkSync(outsideDir, symlinkPath, "dir");
+    symlinkSync(outsideDir, symlinkPath, process.platform === "win32" ? "junction" : "dir");
     
     // Should reject accessing files through symlinks that point outside
     expect(() => workspacePath(root, "link-to-outside/secret.txt")).toThrow();
@@ -92,7 +91,7 @@ test("SEC-04: TOCTOU protection", () => {
 });
 
 test("SEC-05: Secure file operations", () => {
-  const { root, close } = createTestWorkspace();
+  const { root, directory, close } = createTestWorkspace();
   try {
     const filePath = "test.txt";
     const fullPath = join(root, filePath);
@@ -102,36 +101,11 @@ test("SEC-05: Secure file operations", () => {
     expect(() => readWorkspaceFile(root, filePath)).not.toThrow();
     
     // Should reject reading symlinks pointing outside
-    const outsideFile = join(tmpdir(), "outside.txt");
-    writeFileSync(outsideFile, "outside content");
-    const symlinkPath = join(root, "outside-link.txt");
-    symlinkSync(outsideFile, symlinkPath);
-    expect(() => readWorkspaceFile(root, "outside-link.txt")).toThrow();
-  } finally {
-    close();
-  }
-});
-
-test("SEC-06: Permission-based access control", () => {
-  const { root, close } = createTestWorkspace();
-  try {
-    const policy = createWorkspacePolicy(root);
-    
-    // Should allow read/write operations within workspace
-    expect(isOperationAllowed("read", "test.txt", policy)).toBe(true);
-    expect(isOperationAllowed("write", "test.txt", policy)).toBe(true);
-    expect(isOperationAllowed("read", "sub/dir/file.txt", policy)).toBe(true);
-    
-    // Should deny operations with traversal
-    expect(isOperationAllowed("read", "../outside.txt", policy)).toBe(false);
-    expect(isOperationAllowed("read", "../../../etc/passwd", policy)).toBe(false);
-    
-    // Test read-only policy
-    const readOnlyPolicy = createWorkspacePolicy(root);
-    // Remove write permission to simulate read-only
-    readOnlyPolicy.permissions.delete("write");
-    expect(isOperationAllowed("read", "test.txt", readOnlyPolicy)).toBe(true);
-    expect(isOperationAllowed("write", "test.txt", readOnlyPolicy)).toBe(false);
+    const outside = join(directory, "outside");
+    nodeMkdirSync(outside);
+    writeFileSync(join(outside, "outside.txt"), "outside content");
+    symlinkSync(outside, join(root, "outside-link"), process.platform === "win32" ? "junction" : "dir");
+    expect(() => readWorkspaceFile(root, "outside-link/outside.txt")).toThrow();
   } finally {
     close();
   }
@@ -165,7 +139,7 @@ test("SEC-08: File operation security", () => {
     writeFileSync(fullPath, "initial");
     
     // Test replaceFile security
-    const hash = Bun.CryptoHasher.hash("sha256", Buffer.from("initial")).toString("hex");
+    const hash = hashBytes(Buffer.from("initial"));
     const newContent = Buffer.from("updated");
     
     // Should allow valid replacements

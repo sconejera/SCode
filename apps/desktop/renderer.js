@@ -42,7 +42,7 @@ function append(event) {
   } else {
     stream = undefined;
     if (["turn.started", "turn.finished", "tool.proposed", "tool.finished", "checkpoint.created",
-      "permission.requested", "permission.resolved", "session.notice", "session.error"].includes(event.type)) {
+      "session.notice", "session.error"].includes(event.type)) {
       const item = document.createElement("li");
       const label = document.createElement("strong");
       const detail = document.createElement("pre");
@@ -200,13 +200,11 @@ form.addEventListener("submit", (event) => {
   if (active || !objective || !profile.value) return;
   busy(true);
   status("Procesando…");
-  const grants = new FormData(form).getAll("allow");
   const sendAttachments = element("send-attachments").checked;
-  void window.scode.submit({ objective, sessionId, profile: profile.value, allow: grants, sendAttachments }).then(() => {
+  void window.scode.submit({ objective, sessionId, profile: profile.value, sendAttachments }).then(() => {
     field.value = "";
     latestState.attachments = [];
     showAttachments([]);
-    for (const item of form.querySelectorAll('input[name="allow"]')) item.checked = false;
   }).catch((error) => {
     busy(false);
     status(error.message);

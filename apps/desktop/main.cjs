@@ -11,7 +11,6 @@ const { StringDecoder } = require("node:string_decoder");
 const appUrl = "scode://desktop/index.html";
 const executable = process.env.SCODE_EXECUTABLE || "scode";
 const dataDir = process.env.SCODE_DATA_DIR;
-const allowTools = new Set(["apply_patch", "git_status", "git_diff", "run_command", "terminal", "browser", "web_search"]);
 const idPattern = /^[\w.-]{1,128}$/u;
 const contentTypes = new Map([
   ["/index.html", "text/html; charset=utf-8"],
@@ -235,16 +234,12 @@ invoke("submit", async (request) => {
   if (!object(request) || typeof request.objective !== "string" || !request.objective.trim()
       || request.objective.length > 16_000 || !validId(request.profile)
       || (request.sessionId !== undefined && !validId(request.sessionId))
-      || !Array.isArray(request.allow) || request.allow.length > allowTools.size
-      || !request.allow.every((tool) => allowTools.has(tool)) || typeof request.sendAttachments !== "boolean") {
+      || typeof request.sendAttachments !== "boolean") {
     fail("Solicitud de turno no válida.");
   }
-  const grants = [...new Set(request.allow)];
   const args = [
     ...(request.sessionId ? ["resume", request.sessionId] : ["run"]),
     ...options("ndjson"), "--profile", request.profile, "--control-stdin",
-    ...grants.flatMap((tool) => ["--allow", tool]),
-    ...(grants.includes("browser") ? ["--browser"] : []),
     ...attachments.map((file) => "--attach=" + file),
     ...(request.sendAttachments ? ["--send-attachments"] : []),
     "--", request.objective.trim(),

@@ -34,19 +34,6 @@
         <ol id="events" aria-label="Eventos"></ol>
       </section>
       <form id="composer">
-        <details>
-          <summary>Permisos para este turno</summary>
-          <fieldset class="permissions">
-            <legend>Herramientas autorizadas</legend>
-            <label><input type="checkbox" name="allow" value="apply_patch"> Editar archivos</label>
-            <label><input type="checkbox" name="allow" value="git_status"> Estado de Git</label>
-            <label><input type="checkbox" name="allow" value="git_diff"> Diff de Git</label>
-            <label><input type="checkbox" name="allow" value="run_command"> Ejecutar comando</label>
-            <label><input type="checkbox" name="allow" value="terminal"> Terminal</label>
-            <label><input type="checkbox" name="allow" value="browser"> Navegador visible</label>
-            <label><input type="checkbox" name="allow" value="web_search"> Búsqueda web</label>
-          </fieldset>
-        </details>
         <label for="objective">Objetivo</label>
         <textarea id="objective" rows="3" maxlength="16000" required></textarea>
         <div class="composer-actions">

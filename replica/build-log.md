@@ -220,3 +220,18 @@ No agregar ni exigir requisitos, funcionalidades, dependencias o tareas no solic
    - Evaluar posibilidad de políticas de seguridad configurables
    - Considerar adición de auditoría avanzada
    - Explorar posibilidad de extensión de validaciones de rutas sensibles
+
+## 2026-12-06 — Recuperación del motor y cliente de terminal
+
+Se recuperaron selectivamente de `54e457d` el puente de ejecución, el diario y la delegación. Se conservaron las conexiones y adaptadores posteriores. SQLite v4 conserva las sesiones y registra el perfil por turno. Al cambiar de modelo, el historial de otros protocolos se incorpora como contexto textual y las llamadas anteriores permanecen durables.
+
+- `scode` abre una TUI Bun con encabezado ASCII, composer, streaming, actividad, cola, paleta `Ctrl+P` y cambio de agente `Shift+Tab`. Desde la misma interfaz se gestionan conexiones, modelos, perfiles personalizados, sesiones, workspaces, editor, diff, adjuntos, skills, experiencia, MCP y hooks.
+- Build y Orquestador ejecutan directamente. Plan no presenta herramientas al modelo. Orquestador propone roles y obtiene un modelo por subagente en la TUI. Las asignaciones se conservan en los eventos de sesión.
+- Se recuperaron el registro de herramientas, Git, PTY nativo, Chromium visible y búsqueda web. Desktop, Web, IDE y CI consumen el mismo motor. Se retiraron los cuatro wrappers redundantes nombrados en la orden.
+- Las conexiones globales se editan en `/connect` y Ajustes. Las claves nuevas se introducen con entrada oculta y se guardan en el almacén de secretos del sistema. Se conservaron Bedrock por perfil AWS/SSO y Bedrock API Key junto con los demás protocolos configurables.
+
+Comprobaciones de preparación de Codex en Windows x64: `bun run typecheck`, `bun run build:cli` y revisión del diff. SHA-256 de `dist/scode.exe`: `06F1D35F1D150361E42F993D0D4AE11AC5C0F8FB4625A028F693CD08AD4A3EAF`.
+
+Después de la auditoría de La Dot, Sebastián puede ejecutar `bun test tests/engine.test.ts tests/tui.test.ts tests/connect.test.ts tests/h0.test.ts tests/tools.test.ts tests/security.test.ts tests/H3-GIT-01.test.ts tests/H3-TERMINAL-01.test.ts tests/H3-WEB-01.test.ts`. La prueba TUI cubre arranque y atajos en una PTY. En la aceptación manual, abrir `scode`, conectar un perfil, ejecutar un objetivo benigno en Build, pedir un plan en la misma sesión y asignar modelos a roles propuestos por Orquestador. Revisar cambio de modelo, cancelación, reapertura del historial, editor, diff, Chromium visible, MCP y un adjunto con un perfil compatible. Corresponde a F006–F010, F014–F024, F026–F038, F045–F058, F098–F110 y A-01/02/04/05/07/08/09/10. Las matrices conservan sus estados.
+
+La revisión automática rechazó retirar en bloque las pruebas históricas de aprobación y sus fixtures. Se mantienen en el árbol. El chequeo de tipos cubre el producto y las pruebas mantenidas según `tsconfig.json`. No se ejecutaron pruebas del producto, inferencia ni autenticación externa. La aceptación queda pendiente.

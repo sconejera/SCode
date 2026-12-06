@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { ToolContext } from "../packages/core/src/contracts.ts";
 import { hashBytes, type CheckpointEntry } from "../packages/tools/src/filesystem.ts";
 import { createBrowserTools } from "../packages/tools/src/browser.ts";
+import { gitTools } from "../packages/tools/src/git.ts";
 import { restoreFiles, workspaceTools } from "../packages/tools/src/workspace.ts";
 
 function workspace() {
@@ -22,6 +23,13 @@ function workspace() {
 function tool(name: string) {
   return workspaceTools().find((entry) => entry.name === name)!;
 }
+
+test("H3: el registro de workspace y Git mantiene nombres únicos", () => {
+  const tools = [...workspaceTools(), ...gitTools()];
+  expect(new Set(tools.map(({ name }) => name)).size).toBe(tools.length);
+  expect(gitTools()).toHaveLength(15);
+  expect(tools.map(({ name }) => name)).toContain("run_command");
+});
 
 test("RC-13: files, globs and edits stay inside the workspace", async () => {
   const { root, directory, context, close } = workspace();
@@ -66,6 +74,23 @@ test("RC-07/08: checkpoint precedes edits and detects human changes", async () =
     expect(restoreFiles(root, entries)).toEqual({ restored: ["one.txt"], conflicts: [] });
     expect(readFileSync(path, "utf8")).toBe("primero\r\n");
   } finally {
+    close();
+  }
+});
+
+test("A-08: el navegador preserva límites de URL y control manual", async () => {
+  const { context, root, close } = workspace();
+  const browser = createBrowserTools(join(root, "chromium-inexistente"));
+  const control = browser.tools[0]!;
+  try {
+    await expect(control.run({ action: "open", url: "file:///local" }, context)).rejects.toThrow("HTTP(S)");
+    await expect(control.run({ action: "open", url: "https://usuario:secreto@example.org/" }, context)).rejects.toThrow("credenciales");
+    expect(await control.run({ action: "pause" }, context)).toMatchObject({ output: { paused: true } });
+    await expect(control.run({ action: "tabs" }, context)).rejects.toThrow("pausado");
+    browser.resume();
+    await expect(control.run({ action: "open", url: "https://example.org/" }, context)).rejects.toThrow("Chromium configurado");
+  } finally {
+    await browser.close();
     close();
   }
 });

@@ -14,8 +14,7 @@ function configuration() {
   const config = vscode.workspace.getConfiguration("scode");
   const executable = config.get("executable", "scode");
   const profile = config.get("profile", "");
-  const allow = config.get<string[]>("allow", []).filter((value) => /^[\w.-]{1,128}$/.test(value));
-  return { executable, profile, allow };
+  return { executable, profile };
 }
 
 async function workspace(): Promise<vscode.WorkspaceFolder | undefined> {
@@ -124,15 +123,12 @@ export function activate(context: vscode.ExtensionContext) {
       validateInput: (value) => value.trim() ? undefined : "Escribe un objetivo.",
     });
     if (!objective) return;
-    const { profile, allow } = configuration();
-    const context = mode === "plan" ? "solo lectura" : allow.length ? `permite ${allow.join(", ")}` : "solo lectura";
-    if (await vscode.window.showWarningMessage(`Enviar el objetivo al perfil ${profile || "predeterminado"} desde ${folder.name} (${context}).`, { modal: true }, "Ejecutar") !== "Ejecutar") return;
+    const { profile } = configuration();
     if (active) throw new Error("Ya hay un proceso SCode activo en esta ventana.");
     const args = previous ? ["resume", previous.id] : ["run"];
     args.push(...scopeArgs(root));
     if (profile) args.push("--profile", profile);
     if (mode === "plan") args.push("--mode", "plan");
-    else for (const rule of allow) args.push("--allow", rule);
     const instruction = mode === "plan" ? "Prepara un plan revisable. Describe archivos, cambios y comprobaciones:\n" : "";
     args.push("--", instruction + objective + extra);
     output.show(true);
@@ -146,7 +142,7 @@ export function activate(context: vscode.ExtensionContext) {
           if (rootTurn !== event.turnId) return;
           if (event.type === "model.finished" && event.payload && typeof event.payload === "object" && "text" in event.payload && typeof event.payload.text === "string") {
             output.appendLine(safeText(event.payload.text));
-          } else if (["tool.finished", "permission.resolved", "task.started", "task.finished", "turn.finished"].includes(event.type)) {
+          } else if (["tool.finished", "task.started", "task.finished", "turn.finished"].includes(event.type)) {
             const outcome = event.type === "turn.finished" && event.payload && typeof event.payload === "object" && "status" in event.payload
               ? ` · ${safeText(String(event.payload.status))} · ${event.sessionId ?? ""}` : "";
             output.appendLine(`\n${event.type}${outcome}`);

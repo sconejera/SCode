@@ -1,12 +1,14 @@
 # SCode CLI
 
-**Dirección vigente (06-12-2026):** [orden única de recuperación y finalización](INSTRUCCION-GENERAL-CODEX.md). Un cliente TUI en terminal iniciado con `scode`, con Build (ejecución directa), Plan (solo chat), Orquestador (multiagente) y perfiles personalizados. Todos los proveedores configurables desde la TUI. Solo rama main; una sesión de implementación. No incorporar sistemas de autorización de herramientas. El estado actual requiere recuperación del motor y de la TUI; no se declara funcional.
+**Dirección vigente (06-12-2026)** [Orden de recuperación y finalización](INSTRUCCION-GENERAL-CODEX.md). `scode` abre la TUI del motor Bun. Build ejecuta herramientas, Plan conversa y Orquestador coordina subagentes con los modelos elegidos por el usuario. Los perfiles personalizados y las conexiones se gestionan desde la TUI. La auditoría independiente y la ejecución de la aceptación están pendientes.
 
 Agente de ingeniería de software orientado a objetivos, CLI-first, multimodelo y multiagente, con motor propio TypeScript/Bun y Desktop opcional. La meta es paridad funcional verificable con Claude Code, con APIs de modelos configurables y detección de herramientas por modelo. No depende de Claude Code, OpenCode u otro agente como motor.
 
-**Estado:** implementación iniciada con el bloque interno H0. Las matrices registran 117 requisitos y 117 casos de aceptación. La referencia documental de CLI es Claude Code v2.1.337. Cada superficie requiere su propia evidencia antes de acreditar paridad.
+Las matrices conservan 117 requisitos y casos de aceptación. La referencia documental de CLI es Claude Code v2.1.337. Cada superficie requiere su propia evidencia antes de acreditar paridad.
 
 ## Empezar
+
+Con Bun 1.4.5, `bun install --frozen-lockfile --ignore-scripts` y `bun run build:cli`. Coloca `dist/scode` o `dist/scode.exe` en `PATH` y arranca `scode` en el workspace. Usa `/connect` para configurar una conexión, `Shift+Tab` para cambiar de agente y `Ctrl+P` para buscar comandos. La CLI también conserva `--help` para automatización y diagnóstico.
 
 0. [Especificación integral vigente y diagramas](replica/SCODE-CLI-ESPECIFICACION.md), [ampliaciones y aceptación](replica/AMPLIACIONES-SCODE-CLI.md) y [OT-SCODE-002](INSTRUCCION-GENERAL-CODEX.md).
 1. [Reglas de trabajo y responsabilidades](AGENTS.md)

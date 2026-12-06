@@ -38,8 +38,7 @@
       "title": "SCode",
       "properties": {
         "scode.executable": { "type": "string", "default": "scode", "scope": "machine", "description": "Ruta del binario SCode instalado en el host de este workspace." },
-        "scode.profile": { "type": "string", "default": "", "scope": "machine", "description": "ID de perfil SCode. Vacío utiliza el perfil predeterminado del motor." },
-        "scode.allow": { "type": "array", "items": { "type": "string" }, "default": [], "scope": "machine", "description": "Herramientas o efectos permitidos en turnos no interactivos del editor. Se muestran antes de cada ejecución." }
+        "scode.profile": { "type": "string", "default": "", "scope": "machine", "description": "ID de perfil SCode. Vacío utiliza el único perfil configurado, si existe." }
       }
     }
   }

@@ -1,7 +1,8 @@
-import { dataDirectory } from "./paths";
+import { dataDirectory } from "./data-dir.ts";
 import { promises as fs } from "fs";
-import { AES, enc, lib, PBKDF2 } from "crypto-js";
 import os from "os";
+
+const { AES, enc, lib, PBKDF2 } = require("crypto-js");
 
 // Tipos para las credenciales
 export type CredentialKey = string;

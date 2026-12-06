@@ -1,6 +1,6 @@
 export * from "./workspace.ts";
 export * from "./filesystem.ts";
-export * from "./security.ts";
+export * from "./git.ts";
 export * from "./browser.ts";
 export * from "./web.ts";
 export * from "./terminal.ts";

@@ -1,10 +1,11 @@
 import type { Tool } from "../contracts.ts";
-import { workspaceTools } from "./workspace-proxy.ts";
-import { gitTools } from "./git-proxy.ts";
-import { terminalTools } from "./terminal-proxy.ts";
-import { webResearchTools } from "./web-proxy.ts";
-import { createBrowserTools } from "./browser-proxy.ts";
+import { workspaceTools } from "../../../tools/src/workspace.ts";
+import { gitTools } from "../../../tools/src/git.ts";
+import { terminalTools } from "../../../tools/src/terminal-tool.ts";
+import { webResearchTools } from "../../../tools/src/web.ts";
+import { createBrowserTools } from "../../../tools/src/browser.ts";
 import { skillTools } from "../../../extensions/src/skill-tools.ts";
+import type { SkillLibrary } from "../../../extensions/src/skills.ts";
 
 /**
  * Tool Registry
@@ -78,7 +79,7 @@ export class ToolRegistry {
   /**
    * Register skill tools with required parameters
    */
-  public registerSkillTools(library: any, files: () => readonly string[]): void {
+  public registerSkillTools(library: SkillLibrary, files: () => readonly string[]): void {
     const skillToolList = skillTools(library, files);
     for (const tool of skillToolList) {
       this.registerTool(tool, "skills");
@@ -156,7 +157,7 @@ export const toolRegistry = new ToolRegistry();
  * Helper function to create tool collections for different contexts
  */
 export function createToolCollection(
-  library: any,
+  library: SkillLibrary,
   touchedFiles: string[],
   includeBrowser: boolean = false
 ): Tool[] {

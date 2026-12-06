@@ -63,7 +63,7 @@ function compactPreservePairs(
   for (const message of messages) {
     // Tool responses are grouped with their preceding assistant message
     if (message.role === "tool" && groups.length > 0) {
-      groups[groups.length - 1].push(message);
+      groups.at(-1)!.push(message);
     } else {
       // New group for assistant, user, or system messages
       groups.push([message]);
@@ -134,7 +134,7 @@ function compactSummarizeGroups(
   for (const message of messages) {
     // Tool responses are grouped with their preceding assistant message
     if (message.role === "tool" && groups.length > 0) {
-      groups[groups.length - 1].push(message);
+      groups.at(-1)!.push(message);
     } else {
       // New group for assistant, user, or system messages
       groups.push([message]);
@@ -164,18 +164,18 @@ function compactSummarizeGroups(
   );
 
   // Always preserve the most recent group fully
-  const compactedGroups: ModelMessage[][] = [reversedGroups[0]];
-  let totalSize = groupSizes[0];
+  const compactedGroups: ModelMessage[][] = [reversedGroups[0]!];
+  let totalSize = groupSizes[0]!;
   let preservedPairs = 0;
   
   // Count preserved pairs from the first group
-  const firstGroupToolResponses = reversedGroups[0].filter(msg => msg.role === "tool").length;
+  const firstGroupToolResponses = reversedGroups[0]!.filter(msg => msg.role === "tool").length;
   preservedPairs += firstGroupToolResponses;
 
   // Process remaining groups from newest to oldest
   for (let i = 1; i < reversedGroups.length; i++) {
-    const group = reversedGroups[i];
-    const groupSize = groupSizes[i];
+    const group = reversedGroups[i]!;
+    const groupSize = groupSizes[i]!;
     
     // Create a summary message for this group
     const summaryText = summarizeMessages(group);

@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 import { dataDirectory } from "@scode/platform/data-dir";
 import { openState } from "@scode/storage";
 import { isObject, type EngineEvent, type JsonObject } from "../../../packages/core/src/contracts.ts";
+import { Journal } from "../../../packages/core/src/journal.ts";
 import { runCommand, type CommandClient } from "./developer.ts";
 import { selectProfile } from "./profiles.ts";
 import { webPage, webScript } from "./web-ui.ts";
@@ -17,7 +18,6 @@ interface Job {
   createdAt: string;
   abort: AbortController;
   done: Promise<void>;
-  approvals: Map<string, (allow: boolean) => void>;
 }
 
 const requestOptions = {
@@ -29,7 +29,6 @@ const requestOptions = {
   cert: { type: "string" },
   key: { type: "string" },
   browser: { type: "boolean" },
-  allow: { type: "string", multiple: true },
   routines: { type: "boolean" },
 } as const;
 
@@ -43,6 +42,7 @@ export async function serveCommand(args: string[]) {
   const { values } = parseArgs({ args, options: requestOptions });
   const directory = dataDirectory(values["data-dir"]);
   const profile = selectProfile(directory, values.profile);
+  if (!profile) throw new Error("Selecciona un perfil para el servicio.");
   const operator = process.env.SCODE_SERVER_TOKEN;
   if (!operator || operator.length < 32) throw new Error("Configura SCODE_SERVER_TOKEN con un secreto de al menos 32 caracteres.");
   const operatorHash = hash(operator);
@@ -55,7 +55,7 @@ export async function serveCommand(args: string[]) {
   const journal = new Journal(state.db);
   const jobs = new Map<string, Job>();
   const options = ["--data-dir", directory, "--workspace", workspace.root, "--profile", profile.id, "--format", "ndjson",
-    ...(values.browser ? ["--browser"] : []), ...(values.allow ?? []).flatMap((rule) => ["--allow", rule])];
+    ...(values.browser ? ["--browser"] : [])];
   const stop = new AbortController();
 
   function validSession(id: string) {
@@ -65,7 +65,7 @@ export async function serveCommand(args: string[]) {
     } catch { return undefined; }
   }
 
-  function createJob(objective: string, resume?: string, routine = false) {
+  function createJob(objective: string, resume?: string) {
     if ([...jobs.values()].filter((item) => item.status === "running").length >= 3) throw new Error("No hay cupos de ejecución.");
     while (jobs.size >= 64) {
       const completed = [...jobs.values()].find((job) => job.status === "finished");
@@ -74,7 +74,7 @@ export async function serveCommand(args: string[]) {
     }
     const job: Job = {
       id: crypto.randomUUID(), events: [], cursor: 0, status: "running", sessionId: resume,
-      createdAt: new Date().toISOString(), abort: new AbortController(), approvals: new Map(), done: Promise.resolve(),
+      createdAt: new Date().toISOString(), abort: new AbortController(), done: Promise.resolve(),
     };
     jobs.set(job.id, job);
     const append = (type: string, data: unknown) => {
@@ -85,21 +85,6 @@ export async function serveCommand(args: string[]) {
       signal: AbortSignal.any([job.abort.signal, stop.signal]),
       emit: append,
       event(event: EngineEvent) { job.sessionId ??= event.sessionId; append(event.type, event); },
-      approve: routine ? undefined : ({ call, tool, digest, signal }) => {
-        const question = crypto.randomUUID();
-        return new Promise<boolean>((resolve) => {
-          const resolvePermission = (allow: boolean) => {
-            job.approvals.delete(question);
-            signal.removeEventListener("abort", abort);
-            resolve(allow);
-          };
-          const abort = () => resolvePermission(false);
-          job.approvals.set(question, resolvePermission);
-          signal.addEventListener("abort", abort, { once: true });
-          if (signal.aborted) abort();
-          else append("approval.requested", { question, tool: tool.name, args: call.args, digest });
-        });
-      },
     };
     job.done = runCommand([resume ? "resume" : "run", ...options, "--", ...(resume ? [resume] : []), ...(objective ? [objective] : [])], client)
       .then((exitCode) => { append("job.finished", { exitCode, sessionId: job.sessionId }); })
@@ -120,7 +105,7 @@ export async function serveCommand(args: string[]) {
       const routine = state.db.query<{id:string;objective:string}, [string, number]>(
         "UPDATE routine SET next_due=?2+interval_ms WHERE id=(SELECT id FROM routine WHERE workspace_id=?1 AND next_due<=?2 ORDER BY next_due LIMIT 1) RETURNING id,objective",
       ).get(workspace.id, now);
-      if (routine) createJob(routine.objective, undefined, true);
+      if (routine) createJob(routine.objective);
     } catch (error) {
       process.stderr.write("Rutina: " + (error instanceof Error ? error.message : String(error)) + "\n");
     }
@@ -174,12 +159,6 @@ export async function serveCommand(args: string[]) {
           if (request.method === "POST" && action === "cancel") {
             job.abort.abort();
             return response(202, { id });
-          }
-          if (request.method === "POST" && action === "permission" && typeof body.question === "string" && typeof body.allow === "boolean") {
-            const decision = job.approvals.get(body.question);
-            if (!decision) return response(409, { error: "El permiso ya no está pendiente." });
-            decision(body.allow);
-            return response(200, { id, allowed: body.allow });
           }
         } else if (collection === "sessions") {
           if (request.method === "GET" && !id) return response(200, journal.list(workspace.id));

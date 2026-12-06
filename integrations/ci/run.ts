@@ -113,10 +113,6 @@ async function run(env: Env): Promise<number> {
   const args = [env.SCODE_CI_EXECUTABLE || "scode", "run", "--workspace", root, "--format", "ndjson"];
   if (env.SCODE_CI_PROFILE) args.push("--profile", env.SCODE_CI_PROFILE);
   if (env.SCODE_CI_DATA_DIR) args.push("--data-dir", env.SCODE_CI_DATA_DIR);
-  for (const rule of (env.SCODE_CI_ALLOW ?? "").split(/[,\s]+/).filter(Boolean)) {
-    if (!/^[\w.-]{1,128}$/.test(rule)) throw new Error("Regla SCODE_CI_ALLOW inválida.");
-    args.push("--allow", rule);
-  }
   args.push("--", objective);
   const publish = checkPublisher(env);
   const childEnv = { ...env };

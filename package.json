@@ -1,54 +1,19 @@
 {
-  "name": "scode-engine",
-  "version": "0.1.0",
-  "type": "module",
-  "main": "dist/index.js",
-  "module": "src/index.ts",
-  "types": "dist/index.d.ts",
-  "exports": {
-    ".": {
-      "import": "./dist/index.js",
-      "require": "./dist/index.cjs",
-      "types": "./dist/index.d.ts"
-    },
-    "./permissions": {
-      "import": "./dist/permissions/index.js",
-      "require": "./dist/permissions/index.cjs",
-      "types": "./dist/permissions/index.d.ts"
-    },
-    "./policies": {
-      "import": "./dist/policies/index.js",
-      "require": "./dist/policies/index.cjs",
-      "types": "./dist/policies/index.d.ts"
-    },
-    "./logging": {
-      "import": "./dist/logging/index.js",
-      "require": "./dist/logging/index.cjs",
-      "types": "./dist/logging/index.d.ts"
-    },
-    "./tools": {
-      "import": "./dist/tools/index.js",
-      "require": "./dist/tools/index.cjs",
-      "types": "./dist/tools/index.d.ts"
-    }
-  },
+  "name": "scode-workspace",
+  "private": true,
+  "packageManager": "bun@1.4.5",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
-    "build": "tsc && bun run build:cjs",
-    "build:cjs": "babel dist --out-dir dist --extensions \".js\" --source-maps inline",
-    "dev": "bun run --watch src/index.ts",
-    "test": "bun test",
-    "test:watch": "bun test --watch",
-    "verify:h3": "bun run-h3-verification.ts"
+    "scode": "bun apps/cli/src/index.ts",
+    "typecheck": "bun run --bun tsc --noEmit",
+    "build:cli": "bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig apps/cli/src/index.ts --outfile dist/scode",
+    "test:h0": "bun test tests/h0.test.ts"
   },
   "devDependencies": {
-    "@types/bun": "latest",
-    "typescript": "^5.0.0"
-  },
-  "peerDependencies": {
-    "typescript": "^5.0.0"
-  },
-  "dependencies": {
-    "zod": "^3.22.0"
+    "@types/bun": "1.4.5",
+    "typescript": "5.9.3"
   }
 }
-

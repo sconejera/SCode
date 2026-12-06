@@ -1,11 +1,9 @@
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
-import type { Json, JsonObject, Tool, ToolContext, ToolResult } from "../../core/src/contracts";
-import { runPiped } from "../../platform/src/process";
-import { replaceFile } from "./filesystem";
-import { ServiceLocator } from "../../core/src/ServiceLocator";
-import type { PermissionRequest } from "../../core/src/types";
+import type { Json, JsonObject, Tool, ToolContext, ToolResult } from "../../core/src/contracts.ts";
+import { runPiped } from "../../platform/src/process.ts";
+import { replaceFile } from "./filesystem.ts";
 
 type ObjectValue = JsonObject;
 type Reply = { resolve: (value: ObjectValue) => void; reject: (reason: Error) => void };
@@ -238,12 +236,6 @@ export function createBrowserTools(executable = process.env.SCODE_CHROMIUM) {
   async function act(args: JsonObject, context: ToolContext): Promise<ToolResult> {
     const signal = context.signal;
     signal.throwIfAborted();
-    
-    // Check permissions for browser operations using shared PermissionManager
-    if (!hasPermission) {
-      throw new Error("Permiso denegado para realizar operaciones de navegador.");
-    }
-    
     const action = field(args.action, "action");
     if (action === "close") {
       await close();

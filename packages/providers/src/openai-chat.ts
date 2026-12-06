@@ -90,8 +90,8 @@ export function openaiChatAdapter(profile: ProviderProfile, secret: string | und
         model: profile.model,
         stream: true,
         messages: openaiMessages(messages),
-        max_completion_tokens: profile.maxOutputTokens,
-        stream_options: { include_usage: true }
+        [profile.chatTokenLimit ?? "max_completion_tokens"]: profile.maxOutputTokens,
+        ...((profile.chatUsage ?? true) ? { stream_options: { include_usage: true } } : {})
       };
       
       // Agregar herramientas si existen

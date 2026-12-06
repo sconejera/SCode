@@ -5,7 +5,7 @@ import { openWorkspaceStore } from "@scode/storage";
 import manifest from "../package.json";
 import { developerCommand } from "./developer.ts";
 import { serveCommand } from "./server.ts";
-import { ServiceLocator } from "../../../packages/core/src/ServiceLocator.ts";
+import { openTui } from "./tui.ts";
 
 const help = `SCode CLI
 
@@ -74,7 +74,8 @@ function output(format: Format, type: string, data: object, text: string): void 
 }
 
 async function main(args: string[]): Promise<number> {
-  if (args.length === 0 || (args.length === 1 && ["--help", "-h"].includes(args[0]!))) {
+  if (args.length === 0) return openTui();
+  if (args.length === 1 && ["--help", "-h"].includes(args[0]!)) {
     console.log(help);
     return 0;
   }
@@ -82,7 +83,7 @@ async function main(args: string[]): Promise<number> {
     console.log(manifest.version);
     return 0;
   }
-  if (["run", "resume", "chat", "profile", "session", "skill", "experience"].includes(args[0] ?? "")) {
+  if (["run", "resume", "chat", "profile", "session", "skill", "experience", "tools"].includes(args[0] ?? "")) {
     try { return await developerCommand(args); }
     catch (error) {
       console.error(`SCode: ${error instanceof Error ? error.message : String(error)}`);
