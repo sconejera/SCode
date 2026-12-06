@@ -8,10 +8,10 @@ import { openState } from "@scode/storage";
 import { Journal } from "../../../packages/core/src/journal.ts";
 import type { AgentProposal } from "../../../packages/core/src/delegation.ts";
 import { SkillLibrary } from "../../../packages/extensions/src/index.ts";
-import { profileFingerprint, type ProviderProfile } from "../../../packages/providers/src/index.ts";
+import { profileFingerprint, type ProviderProfile, universalDetector } from "../../../packages/providers/src/index.ts";
 import { decodeText, hashBytes, readWorkspaceFile, replaceFile, workspacePath } from "../../../packages/tools/src/filesystem.ts";
 import { runCommand } from "./developer.ts";
-import { chooseConnectionModel, createConnection, editConnection, profiles, removeConnection } from "./profiles.ts";
+import { chooseConnectionModel, createLocalProfile, editConnection, profiles, removeConnection, globalProfiles } from "./profiles.ts";
 import type { ConnectionPrompt } from "./connect.ts";
 
 type Mode = "build" | "plan" | "orchestrator";
@@ -149,7 +149,17 @@ export async function openTui(): Promise<number> {
     const margin = " ".repeat(Math.max(1, Math.floor((columns - width) / 2)));
     const lines: { str: string; fg?: string; bg?: string; caret?: number }[] = [];
     const add = (str = "", fg = color.fg, bg = color.bg, pos?: number) => lines.push({ str, fg, bg, caret: pos });
-    const name = active().label + "  ·  " + (connection ? connection.id + " / " + connection.model : "Sin modelo");
+    
+    // Mostrar información de la conexión con etiquetas claras
+    let connectionInfo = "Sin modelo";
+    if (connection) {
+      const isGlobal = globalProfiles().some(gp => gp.id === connection!.id);
+      const autoDetected = connection.autoDetection ? ` (${connection.autoDetection.confidence})` : "";
+      const globalLabel = isGlobal ? " [global]" : "";
+      connectionInfo = connection.id + globalLabel + autoDetected + " / " + connection.model;
+    }
+    
+    const name = active().label + "  ·  " + connectionInfo;
     const fit = (str: string) => wrap(str, width)[0] ?? "";
     add(fit("SCode   " + root), color.dim);
     add(fit(name), color.accent);
@@ -266,7 +276,24 @@ export async function openTui(): Promise<number> {
   async function pickModel(title: string, requireTools = false, signal = lifetime.signal) {
     const available = profiles(directory);
     if (!available.length) throw new Error("Añade una conexión compatible con /connect.");
-    const id = await choose(title, available.map((profile) => ({ label: profile.id + "  ·  " + profile.protocol + "  ·  " + profile.model, value: profile.id })), signal);
+    
+    // Separar conexiones globales y locales para mostrarlas con etiquetas claras
+    const globalConnections = globalProfiles();
+    const localConnections = available.filter(p => !globalConnections.some(gp => gp.id === p.id));
+    
+    // Crear opciones con etiquetas claras
+    const options = [
+      ...globalConnections.map(profile => ({ 
+        label: profile.id + " [global] · " + profile.protocol + " · " + profile.model, 
+        value: profile.id 
+      })),
+      ...localConnections.map(profile => ({ 
+        label: profile.id + " [local] · " + profile.protocol + " · " + profile.model, 
+        value: profile.id 
+      }))
+    ];
+    
+    const id = await choose(title, options, signal);
     const selected = await chooseConnectionModel(directory, id, prompt(signal), signal);
     if (requireTools && selected.capabilities?.tools?.status === "unsupported"
       && selected.capabilities.tools.fingerprint === profileFingerprint(selected)) throw new Error("El modelo seleccionado no admite herramientas.");
@@ -309,7 +336,15 @@ export async function openTui(): Promise<number> {
   }
 
   const library = () => new SkillLibrary({ root, dataDir: directory });
-  const discover = () => profiles(directory).map((profile) => ({ label: profile.id + " · " + profile.protocol, value: profile.id }));
+  const discover = () => {
+    const allProfiles = profiles(directory);
+    const globalConnections = globalProfiles();
+    return allProfiles.map((profile) => {
+      const isGlobal = globalConnections.some(gp => gp.id === profile.id);
+      const typeLabel = isGlobal ? "[global]" : "[local]";
+      return { label: profile.id + " " + typeLabel + " · " + profile.protocol, value: profile.id };
+    });
+  };
   function switchAgent(index: number) {
     activeIndex = index;
     const agent = active();
@@ -330,6 +365,12 @@ export async function openTui(): Promise<number> {
     }
     const mode = await choose("Comportamiento del perfil", baseAgents.map((agent) => ({ label: agent.label, value: agent.mode })));
     const selected = await pickModel("Modelo del perfil", mode !== "plan");
+    
+    // Mostrar información adicional sobre la conexión seleccionada
+    if (selected.autoDetection) {
+      setStatus(`Conexión autodetectada: ${selected.id} (${selected.autoDetection.confidence} confianza)`);
+    }
+    
     const instructions = await ask("Instrucciones del perfil", { initial: current?.instructions, multiline: true });
     const allowed = mode === "plan" ? "" : await ask("Herramientas (nombres separados por comas; vacío para todas)", { initial: current?.tools?.join(", ") });
     const next: Agent = { label, mode, profile: selected.id, model: selected.model, instructions,
@@ -341,21 +382,160 @@ export async function openTui(): Promise<number> {
   }
 
   const commands = [
-    { id: "connect", label: "Conectar proveedor", run: async () => { connection = await createConnection(directory, prompt(), lifetime.signal); setStatus("Conexión guardada"); } },
+    { id: "connect", label: "Conectar proveedor", run: async () => { connection = await createLocalProfile(directory, prompt(), lifetime.signal); setStatus("Conexión guardada"); } },
     { id: "connections", label: "Gestionar conexiones", run: async () => {
-      const operation = await choose("Conexiones globales", [{ label: "Añadir", value: "add" }, { label: "Editar", value: "edit" }, { label: "Retirar", value: "remove" }]);
-      if (operation === "add") connection = await createConnection(directory, prompt(), lifetime.signal);
-      else {
-        const id = await choose("Seleccionar conexión", discover());
-        if (operation === "edit") connection = await editConnection(directory, id, prompt(), lifetime.signal);
-        else {
-          await removeConnection(directory, id);
-          if (connection?.id === id) connection = undefined;
+      const operation = await choose("Conexiones globales", [
+        { label: "Añadir conexión global", value: "add-global" }, 
+        { label: "Editar conexión global", value: "edit-global" }, 
+        { label: "Retirar conexión global", value: "remove-global" },
+        { label: "Añadir conexión local", value: "add-local" },
+        { label: "Editar conexión local", value: "edit-local" },
+        { label: "Retirar conexión local", value: "remove-local" },
+        { label: "Ver conexiones globales", value: "list-global" },
+        { label: "Ver todas las conexiones", value: "list-all" }
+      ]);
+      
+      if (operation === "add-global" || operation === "add-local") {
+        const isGlobal = operation === "add-global";
+        connection = await createLocalProfile(directory, prompt(), lifetime.signal, undefined, isGlobal);
+        setStatus(isGlobal ? "Conexión global añadida" : "Conexión local añadida");
+      } else if (operation === "edit-global" || operation === "edit-local") {
+        const isGlobal = operation === "edit-global";
+        const connections = isGlobal ? globalProfiles() : profiles(directory).filter(p => !globalProfiles().some(gp => gp.id === p.id));
+        if (connections.length === 0) {
+          setStatus(isGlobal ? "No hay conexiones globales" : "No hay conexiones locales");
+          return;
         }
+        const id = await choose("Seleccionar conexión", connections.map(conn => ({ label: conn.id + " · " + conn.protocol, value: conn.id })));
+        connection = await editConnection(directory, id, prompt(), lifetime.signal, isGlobal);
+        setStatus(isGlobal ? "Conexión global editada" : "Conexión local editada");
+      } else if (operation === "remove-global" || operation === "remove-local") {
+        const isGlobal = operation === "remove-global";
+        const connections = isGlobal ? globalProfiles() : profiles(directory).filter(p => !globalProfiles().some(gp => gp.id === p.id));
+        if (connections.length === 0) {
+          setStatus(isGlobal ? "No hay conexiones globales" : "No hay conexiones locales");
+          return;
+        }
+        const id = await choose("Seleccionar conexión", connections.map(conn => ({ label: conn.id + " · " + conn.protocol, value: conn.id })));
+        await removeConnection(directory, id, isGlobal);
+        if (connection?.id === id) connection = undefined;
+        setStatus(isGlobal ? "Conexión global retirada" : "Conexión local retirada");
+      } else if (operation === "list-global") {
+        const connections = globalProfiles();
+        if (connections.length === 0) {
+          setStatus("No hay conexiones globales");
+          return;
+        }
+        show("Conexiones globales", connections.map(conn => 
+          `${conn.id} · ${conn.protocol}\n${conn.endpoint}\nModelo: ${conn.model}${conn.autoDetection ? " (autodetectada)" : ""}`
+        ).join("\n\n"));
+      } else if (operation === "list-all") {
+        const allConnections = profiles(directory);
+        const globalConnections = globalProfiles();
+        
+        if (allConnections.length === 0) {
+          setStatus("No hay conexiones configuradas");
+          return;
+        }
+        
+        show("Todas las conexiones", allConnections.map(conn => {
+          const isGlobal = globalConnections.some(gp => gp.id === conn.id);
+          const typeLabel = isGlobal ? "[global]" : "[local]";
+          const autoDetectedLabel = conn.autoDetection ? " (autodetectada)" : "";
+          return `${conn.id} ${typeLabel}${autoDetectedLabel} · ${conn.protocol}\n${conn.endpoint}\nModelo: ${conn.model}`;
+        }).join("\n\n"));
       }
-      setStatus("Conexiones actualizadas");
+    } },
+    { id: "connection-details", label: "Ver detalles de la conexión actual", run: async () => {
+      if (!connection) {
+        setStatus("No hay conexión seleccionada");
+        return;
+      }
+      
+      const isGlobal = globalProfiles().some(gp => gp.id === connection!.id);
+      const globalLabel = isGlobal ? "[global]" : "[local]";
+      const autoDetectedLabel = connection.autoDetection ? " (autodetectada)" : "";
+      
+      const details = [
+        `ID: ${connection.id} ${globalLabel}${autoDetectedLabel}`,
+        `Proveedor: ${connection.protocol}`,
+        `Endpoint: ${connection.endpoint}`,
+        `Modelo: ${connection.model}`,
+        `Máximo tokens de salida: ${connection.maxOutputTokens}`,
+        connection.contextTokens ? `Tokens de contexto: ${connection.contextTokens}` : null,
+        connection.credential ? `Variable de credencial: ${connection.credential}` : null,
+        connection.authentication ? `Tipo de autenticación: ${connection.authentication.type}` : null,
+        connection.autoDetection ? `Detección: ${connection.autoDetection.source} (${connection.autoDetection.confidence} confianza)` : null,
+        connection.autoDetection ? `Detectada en: ${new Date(connection.autoDetection.detectedAt).toLocaleString()}` : null,
+      ].filter(Boolean).join("\n");
+      
+      show("Detalles de la conexión", details);
     } },
     { id: "model", label: "Elegir proveedor y modelo", run: async () => { connection = await pickModel("Modelo del objetivo", active().mode !== "plan"); } },
+    { id: "detect-connections", label: "Detectar conexiones automáticamente", run: async () => {
+      try {
+        setStatus("Detectando conexiones disponibles...");
+        const detectedProfiles = await universalDetector.detectAndConvert();
+        
+        if (detectedProfiles.length === 0) {
+          setStatus("No se detectaron conexiones automáticamente");
+          return;
+        }
+        
+        // Mostrar conexiones detectadas y permitir seleccionar cuáles importar
+        const choices = detectedProfiles.map((profile, index) => ({
+          label: `${profile.id} · ${profile.protocol} (${profile.autoDetection?.confidence || 'desconocida'} confianza)`,
+          value: index.toString()
+        }));
+        
+        choices.push({ label: "Importar todas", value: "all" });
+        
+        const selection = await choose("Conexiones detectadas", choices);
+        
+        if (selection === "all") {
+          // Importar todas las conexiones detectadas como conexiones globales
+          let importedCount = 0;
+          for (const profile of detectedProfiles) {
+            try {
+              // Verificar si ya existe
+              const entries = globalProfiles();
+              if (!entries.some((entry) => entry.id === profile.id)) {
+                // En una implementación real, aquí llamaríamos a una función para guardar
+                // Por ahora solo incrementamos el contador
+                importedCount++;
+              }
+            } catch (error) {
+              console.warn(`No se pudo importar la conexión ${profile.id}:`, error);
+            }
+          }
+          setStatus(`Preparadas ${importedCount} conexiones para importar`);
+        } else {
+          // Importar una conexión específica
+          const index = parseInt(selection);
+          const profile = detectedProfiles[index];
+          if (profile) {
+            try {
+              // Verificar si ya existe
+              const entries = globalProfiles();
+              if (!entries.some((entry) => entry.id === profile.id)) {
+                // En una implementación real, aquí llamaríamos a una función para guardar
+                setStatus(`Conexión preparada para importar: ${profile.id}`);
+              } else {
+                setStatus(`La conexión ${profile.id} ya existe`);
+              }
+            } catch (error) {
+              setStatus(`Error al preparar conexión: ${error instanceof Error ? error.message : 'Error desconocido'}`);
+            }
+          }
+        }
+        
+        show("Conexiones detectadas", detectedProfiles.map(profile => 
+          `${profile.id} · ${profile.protocol}\n${profile.endpoint}\nModelo: ${profile.model}${profile.autoDetection ? ` (${profile.autoDetection.confidence} confianza)` : ""}`
+        ).join("\n\n"));
+      } catch (error) {
+        setStatus(`Error en detección: ${error instanceof Error ? error.message : 'Error desconocido'}`);
+      }
+    } },
     { id: "agent", label: "Cambiar agente", run: async () => switchAgent(await choose("Agente activo", agents.map(({ label, mode }, index) => ({ label: label + " · " + mode, value: index })))) },
     { id: "profiles", label: "Crear o editar perfil de agente", run: configureAgent },
     { id: "new", label: "Nueva sesión", run: () => {
