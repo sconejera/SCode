@@ -9,3 +9,7 @@ Consultar [OT única](INSTRUCCION-GENERAL-CODEX.md) y [AGENTS.md](AGENTS.md). La
 - [ ] Eliminar scripts redundantes que sustituyan la TUI; mantener funciones y automatización existentes.
 - [ ] Documentar cambios y hacer commit y push directamente a main. Sin ramas, respaldos, worktrees ni copias.
 - [ ] Codex entrega archivos y comandos de prueba; la Dot audita; Sebastián prueba. No acreditar funcionamiento sin evidencia.
+
+- [ ] El motor mantiene el objetivo y ejecuta el ciclo agéntico real hasta alcanzarlo, cancelar o encontrar un impedimento real.
+- [ ] Orquestador pregunta al usuario qué modelo asignar a cada subagente y utiliza las elecciones.
+- [ ] Ajustes globales y conexiones desde la TUI: API Key, Auth0 o SSO cuando el proveedor lo admita; reutilización entre perfiles/proyectos, sin editar JSON para uso normal.
