@@ -2,7 +2,20 @@ import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import { spawn } from "node:child_process";
 import { readFileSync, lstatSync } from "node:fs";
-import { listModels, profileFingerprint, protocols, validateProfile, type Protocol, type ProviderProfile, type Auth0Authentication } from "../../../packages/providers/src/index.ts";
+import { 
+  listModels, 
+  profileFingerprint, 
+  protocols, 
+  validateProfile, 
+  type Protocol, 
+  type ProviderProfile, 
+  type Auth0Authentication, 
+  type ProviderConfig,
+  type ProviderConnection,
+  type AutoDetectionMetadata,
+  type AuthenticationMethod,
+  universalDetector
+} from "../../../packages/providers/src/index.ts";
 
 type Connection = { profile: ProviderProfile; secret?: string };
 type Ask = (label: string, hidden?: boolean) => Promise<string>;
@@ -16,21 +29,22 @@ const protocolLabels: Record<Protocol, string> = {
   "openai-chat": "Chat Completions (OpenAI compatible)",
   "openai-responses": "Responses (OpenAI compatible)",
   "nvidia-nim": "NVIDIA NIM",
-  anthropic: "Anthropic Messages",
-  gemini: "Google Gemini",
-  ollama: "Ollama",
+  "anthropic": "Anthropic Messages",
+  "gemini": "Google Gemini",
+  "ollama": "Ollama",
 };
 
 const baseEndpoints: Record<Protocol, string> = {
   "openai-chat": "https://api.openai.com/v1",
   "openai-responses": "https://api.openai.com/v1",
   "nvidia-nim": "https://integrate.api.nvidia.com/v1",
-  anthropic: "https://api.anthropic.com/v1",
-  gemini: "https://generativelanguage.googleapis.com/v1beta",
-  ollama: "http://localhost:11434",
+  "anthropic": "https://api.anthropic.com/v1",
+  "gemini": "https://generativelanguage.googleapis.com/v1beta",
+  "ollama": "http://localhost:11434",
 };
 
 const providers: readonly ConnectionChoice[] = [
+  { value: "auto", label: "Detección automática (recomendado)" },
   { value: "openai", label: "OpenAI" },
   { value: "anthropic", label: "Anthropic" },
   { value: "gemini", label: "Google Gemini" },
@@ -39,6 +53,11 @@ const providers: readonly ConnectionChoice[] = [
   { value: "amazon-bedrock", label: "Amazon Bedrock (perfil AWS / SSO o API Key)" },
   { value: "compatible", label: "Endpoint propio o compatible" },
 ];
+
+// New interface for detected provider connections
+interface DetectedProviderConnection extends ProviderConnection {
+  autoDetection?: AutoDetectionMetadata;
+}
 
 async function choose(ui: ConnectionPrompt, label: string, options: readonly ConnectionChoice[]): Promise<string> {
   const value = await ui.choose(label, options);
@@ -194,18 +213,196 @@ function isBedrock(profile: ProviderProfile): boolean {
   return /^bedrock-(?:runtime\.[a-z0-9-]+\.amazonaws\.com|mantle\.[a-z0-9-]+\.api\.aws)$/.test(new URL(profile.endpoint).hostname);
 }
 
+async function manualConnectionFlow(
+  ui: ConnectionPrompt, 
+  existing: readonly string[], 
+  signal: AbortSignal,
+  options: { provider?: string; current?: ProviderProfile; readSecret?: (profile: ProviderProfile) => Promise<string | undefined> }
+): Promise<Connection> {
+  const current = options.current;
+  const selected = options.provider || "";
+  
+  const id = current?.id ?? await field(ui, "Nombre de la conexión");
+  if (!id || (!current && existing.includes(id))) throw new Error("Elige un identificador nuevo. Las conexiones existentes no se sobrescriben.");
+  let protocol: Protocol;
+  if (selected === "current" && current) protocol = current.protocol;
+  else if (selected === "openai" || selected === "compatible") {
+    const choices = selected === "openai" ? ["openai-chat", "openai-responses"] as const : protocols;
+    protocol = await choose(ui, "Protocolo del proveedor", choices.map(value => ({ value, label: protocolLabels[value] }))) as Protocol;
+  } else {
+    if (!protocols.includes(selected as Protocol)) throw new Error("Proveedor no reconocido.");
+    protocol = selected as Protocol;
+  }
+
+  const endpoint = await field(ui, "URL base del proveedor", current?.protocol === protocol ? current.endpoint :
+    selected === "compatible" ? undefined : baseEndpoints[protocol]);
+  const provisional = validateProfile({
+    ...current, id, protocol, endpoint, model: current?.model ?? "catalog",
+    maxOutputTokens: current?.maxOutputTokens ?? 4096,
+    authentication: undefined, credential: undefined, credentialRevision: undefined, capabilities: {},
+    chatTokenLimit: current?.protocol === protocol ? current.chatTokenLimit : undefined,
+    chatUsage: current?.protocol === protocol ? current.chatUsage : undefined,
+  });
+  const sameDestination = current !== undefined && current.endpoint === provisional.endpoint && current.protocol === provisional.protocol;
+  const authentication = await choose(ui, "Autenticación", [
+    ...(sameDestination && (current?.credential || current?.authentication) ? [{ value: "keep", label: "Conservar la credencial actual" }] : []),
+    { value: "key", label: "Introducir API Key (oculta y guardada en el sistema)" },
+    { value: "auth0", label: "Auth0 (Client Credentials)" },
+    { value: "none", label: "Sin credenciales (endpoint que no las requiere)" },
+  ]);
+  
+  let entered: { credential?: string; credentialRevision?: string; secret?: string } | undefined;
+  let authConfig: AuthenticationMethod | undefined;
+  
+  if (authentication === "key") {
+    const apiKeyData = apiKey((await ui.ask("API Key", { hidden: true })).trim());
+    entered = { credential: apiKeyData.credential, credentialRevision: apiKeyData.credentialRevision, secret: apiKeyData.secret };
+  } else if (authentication === "auth0") {
+    const domain = await field(ui, "Dominio Auth0 (ej: tenant.region.auth0.com)");
+    const clientId = await field(ui, "Client ID Auth0");
+    const audience = await field(ui, "Audience (opcional)");
+    const scope = await field(ui, "Scope (opcional, ej: read:models)");
+    
+    // Para Auth0, creamos una entrada de credencial especial
+    const auth0Credential = "SCODE_AUTH0_" + crypto.randomUUID().replace(/-/g, "");
+    const secret = (await ui.ask("Client Secret", { hidden: true })).trim();
+    
+    authConfig = {
+      type: "auth0",
+      domain,
+      clientId,
+      ...(audience ? { audience } : {}),
+      ...(scope ? { scope } : {})
+    };
+    
+    entered = { 
+      credential: auth0Credential, 
+      credentialRevision: crypto.randomUUID(), 
+      secret 
+    };
+  }
+  
+  const key = authentication === "keep" ? current?.credential : entered?.credential;
+  const configured = preserveMetadata(current, {
+    ...provisional,
+    credential: key,
+    credentialRevision: authentication === "keep" ? current?.credentialRevision : entered?.credentialRevision,
+    authentication: authentication === "keep" ? current?.authentication : authConfig,
+    ...(sameDestination ? {} : { contextTokens: undefined, inputUsdPerMillion: undefined, outputUsdPerMillion: undefined }),
+  });
+  
+  return {
+    profile: await pickConnectionModel(configured, ui, signal, async () => entered?.secret ?? await options.readSecret?.(configured),
+      current?.protocol === protocol && current.endpoint === configured.endpoint ? current.model : undefined),
+    secret: entered?.secret,
+  };
+}
+
 export async function connectionWithPrompt(
   ui: ConnectionPrompt, existing: readonly string[], signal: AbortSignal,
   options: { provider?: string; current?: ProviderProfile; readSecret?: (profile: ProviderProfile) => Promise<string | undefined> } = {},
 ): Promise<Connection> {
   signal.throwIfAborted();
   const current = options.current;
-  const provider = options.provider ?? await choose(ui, "Proveedor de la conexión", [
+  
+  // First, try to detect available providers automatically
+  let detectedProviders: ProviderConfig[] = [];
+  try {
+    detectedProviders = await universalDetector.detectAll();
+  } catch (error) {
+    console.debug(`Automatic detection failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  
+  // Prepare provider choices with detected providers first
+  const providerChoices: ConnectionChoice[] = [
     ...(current ? [{ value: "current", label: "Conservar el proveedor actual" }] : []),
-    ...providers,
-  ]);
+    ...(detectedProviders.length > 0 ? [{ value: "auto", label: "Detección automática (recomendado)" }] : []),
+    ...providers.filter(p => p.value !== "auto"), // Exclude auto from static list to avoid duplication
+  ];
+  
+  const provider = options.provider ?? await choose(ui, "Proveedor de la conexión", providerChoices);
   const selected = provider === "bedrock" || provider === "1" ? "amazon-bedrock" : provider;
+  
   if (selected === "current" && !current) throw new Error("No hay una conexión para editar.");
+  
+  // Handle automatic detection
+  if (selected === "auto" || (selected === "current" && current?.autoDetection)) {
+    if (selected === "auto") {
+      // Show detected providers and let user choose one
+      if (detectedProviders.length === 0) {
+        throw new Error("No se detectaron proveedores automáticamente. Por favor, configura una conexión manualmente.");
+      }
+      
+      const detectedChoices: ConnectionChoice[] = detectedProviders.map((config, index) => ({
+        value: `detected-${index}`,
+        label: `${config.id} (${config.protocol})`
+      }));
+      
+      const selectedDetected = await choose(ui, "Proveedores detectados", [
+        ...detectedChoices,
+        { value: "manual", label: "Configurar manualmente" }
+      ]);
+      
+      if (selectedDetected === "manual") {
+        // Fall back to manual configuration
+        return await manualConnectionFlow(ui, existing, signal, options);
+      }
+      
+      const detectedIndex = parseInt(selectedDetected.replace("detected-", ""));
+      const detectedConfig = detectedProviders[detectedIndex];
+      
+      if (!detectedConfig) {
+        throw new Error("Proveedor detectado inválido.");
+      }
+      
+      // Create profile from detected config
+      const detectedProfile = universalDetector.convertToProfile(detectedConfig);
+      
+      // Add auto-detection metadata
+      const autoDetectionMetadata: AutoDetectionMetadata = {
+        detectedAt: new Date().toISOString(),
+        confidence: "high",
+        source: "discovery"
+      };
+      
+      const profileWithDetection = validateProfile({
+        ...detectedProfile,
+        autoDetection: autoDetectionMetadata,
+        capabilities: {}
+      });
+      
+      // Let user choose model from the provider
+      return {
+        profile: await pickConnectionModel(
+          profileWithDetection, 
+          ui, 
+          signal, 
+          async () => {
+            // For detected providers, secret comes from environment or credential store
+            if (detectedConfig.credential) {
+              return process.env[detectedConfig.credential] || await options.readSecret?.(profileWithDetection);
+            }
+            return undefined;
+          }
+        ),
+        secret: detectedConfig.credential ? process.env[detectedConfig.credential] : undefined,
+      };
+    } else {
+      // Current is already an auto-detected provider, allow changing model only
+      return {
+        profile: await pickConnectionModel(
+          current, 
+          ui, 
+          signal, 
+          async () => await options.readSecret?.(current),
+          current.model
+        ),
+        secret: await options.readSecret?.(current),
+      };
+    }
+  }
+  
+  // Handle Bedrock connections
   if (selected === "amazon-bedrock" || (selected === "current" && current && isBedrock(current))) {
     const previous = current && isBedrock(current) ? current : undefined;
     const host = previous ? new URL(previous.endpoint) : undefined;
@@ -255,80 +452,8 @@ export async function connectionWithPrompt(
     };
   }
 
-  const id = current?.id ?? await field(ui, "Nombre de la conexión");
-  if (!id || (!current && existing.includes(id))) throw new Error("Elige un identificador nuevo. Las conexiones existentes no se sobrescriben.");
-  let protocol: Protocol;
-  if (selected === "current" && current) protocol = current.protocol;
-  else if (selected === "openai" || selected === "compatible") {
-    const choices = selected === "openai" ? ["openai-chat", "openai-responses"] as const : protocols;
-    protocol = await choose(ui, "Protocolo del proveedor", choices.map(value => ({ value, label: protocolLabels[value] }))) as Protocol;
-  } else {
-    if (!protocols.includes(selected as Protocol)) throw new Error("Proveedor no reconocido.");
-    protocol = selected as Protocol;
-  }
-
-  const endpoint = await field(ui, "URL base del proveedor", current?.protocol === protocol ? current.endpoint :
-    selected === "compatible" ? undefined : baseEndpoints[protocol]);
-  const provisional = validateProfile({
-    ...current, id, protocol, endpoint, model: current?.model ?? "catalog",
-    maxOutputTokens: current?.maxOutputTokens ?? 4096,
-    authentication: undefined, credential: undefined, credentialRevision: undefined, capabilities: {},
-    chatTokenLimit: current?.protocol === protocol ? current.chatTokenLimit : undefined,
-    chatUsage: current?.protocol === protocol ? current.chatUsage : undefined,
-  });
-  const sameDestination = current !== undefined && current.endpoint === provisional.endpoint && current.protocol === provisional.protocol;
-  const authentication = await choose(ui, "Autenticación", [
-    ...(sameDestination && (current?.credential || current?.authentication) ? [{ value: "keep", label: "Conservar la credencial actual" }] : []),
-    { value: "key", label: "Introducir API Key (oculta y guardada en el sistema)" },
-    { value: "auth0", label: "Auth0 (Client Credentials)" },
-    { value: "none", label: "Sin credenciales (endpoint que no las requiere)" },
-  ]);
-  
-  let entered: { credential?: string; credentialRevision?: string; secret?: string } | undefined;
-  let authConfig: SignedAuthentication | Auth0Authentication | undefined;
-  
-  if (authentication === "key") {
-    const apiKeyData = apiKey((await ui.ask("API Key", { hidden: true })).trim());
-    entered = { credential: apiKeyData.credential, credentialRevision: apiKeyData.credentialRevision, secret: apiKeyData.secret };
-  } else if (authentication === "auth0") {
-    const domain = await field(ui, "Dominio Auth0 (ej: tenant.region.auth0.com)");
-    const clientId = await field(ui, "Client ID Auth0");
-    const audience = await field(ui, "Audience (opcional)");
-    const scope = await field(ui, "Scope (opcional, ej: read:models)");
-    
-    // Para Auth0, creamos una entrada de credencial especial
-    const auth0Credential = "SCODE_AUTH0_" + crypto.randomUUID().replace(/-/g, "");
-    const secret = (await ui.ask("Client Secret", { hidden: true })).trim();
-    
-    authConfig = {
-      type: "auth0",
-      domain,
-      clientId,
-      ...(audience ? { audience } : {}),
-      ...(scope ? { scope } : {})
-    };
-    
-    entered = { 
-      credential: auth0Credential, 
-      credentialRevision: crypto.randomUUID(), 
-      secret 
-    };
-  }
-  
-  const key = authentication === "keep" ? current?.credential : entered?.credential;
-  const configured = preserveMetadata(current, {
-    ...provisional,
-    credential: key,
-    credentialRevision: authentication === "keep" ? current?.credentialRevision : entered?.credentialRevision,
-    authentication: authentication === "keep" ? current?.authentication : authConfig,
-    ...(sameDestination ? {} : { contextTokens: undefined, inputUsdPerMillion: undefined, outputUsdPerMillion: undefined }),
-  });
-  
-  return {
-    profile: await pickConnectionModel(configured, ui, signal, async () => entered?.secret ?? await options.readSecret?.(configured),
-      current?.protocol === protocol && current.endpoint === configured.endpoint ? current.model : undefined),
-    secret: entered?.secret,
-  };
+  // Handle manual connection flow for other providers
+  return await manualConnectionFlow(ui, existing, signal, { ...options, provider: selected });
 }
 
 export async function connectProfile(provider: string | undefined, existing: readonly string[], signal: AbortSignal): Promise<Connection> {

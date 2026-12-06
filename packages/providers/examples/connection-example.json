@@ -1,0 +1,12 @@
+{
+  "id": "openai-connection",
+  "name": "OpenAI Connection",
+  "protocol": "openai-chat",
+  "endpoint": "https://api.openai.com/v1",
+  "authentication": {
+    "type": "api-key",
+    "header": "Authorization",
+    "value": "Bearer ENV:OPENAI_API_KEY"
+  },
+  "credential": "OPENAI_API_KEY"
+}

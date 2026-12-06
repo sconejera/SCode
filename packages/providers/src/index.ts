@@ -6,10 +6,56 @@ import { openaiChatAdapter } from "./openai-chat.ts";
 import { evidence, updateCredentialRevision, ProviderError, record, validateProfile, type ProviderProfile } from "./profile.ts";
 import { responsesAdapter } from "./responses.ts";
 import { readJson, send } from "./wire.ts";
+import { 
+  type ProviderDetector, 
+  type ProviderConfig, 
+  AWSDetector, 
+  EnvironmentDetector, 
+  UniversalDetector,
+  universalDetector
+} from "./detectors.ts";
 
 export * from "./profile.ts";
+export * from "./detectors.ts";
 export { validateEnvironmentVariableName } from "./utils.ts";
 export type { Auth0Authentication } from "./profile.ts";
+
+// Extensión de UniversalDetector para convertir ProviderConfig a ProviderProfile
+export class ExtendedUniversalDetector extends UniversalDetector {
+  async detectAndConvert(): Promise<ProviderProfile[]> {
+    const configs = await this.detectAll();
+    return configs.map(config => this.convertToProfile(config));
+  }
+
+  convertToProfile(config: ProviderConfig): ProviderProfile {
+    // Convertir ProviderConfig a ProviderProfile
+    return {
+      id: config.id,
+      protocol: config.protocol,
+      endpoint: config.endpoint,
+      model: config.model,
+      credential: config.credential,
+      authentication: config.authentication,
+      maxOutputTokens: config.maxOutputTokens,
+      contextTokens: config.contextTokens,
+      // Campos requeridos con valores por defecto
+      chatTokenLimit: undefined,
+      chatUsage: undefined,
+      inputUsdPerMillion: undefined,
+      outputUsdPerMillion: undefined,
+      capabilities: {},
+      // Añadir metadatos de autodetección
+      autoDetection: {
+        detectedAt: new Date().toISOString(),
+        confidence: "high",
+        source: "discovery"
+      }
+    };
+  }
+}
+
+// Exportar instancia extendida
+export const extendedUniversalDetector = new ExtendedUniversalDetector();
 
 export function createAdapter(input: ProviderProfile, secret?: string): ModelAdapter {
   const profile = validateProfile(input);

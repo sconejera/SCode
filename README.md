@@ -17,6 +17,75 @@ Con Bun 1.4.5, `bun install --frozen-lockfile --ignore-scripts` y `bun run build
 4. [Investigación de Cue y sus entregables](replica/investigacion-cue/README.md)
 5. [Matriz de requisitos](replica/features.csv), [casos](replica/test-cases.csv) y [criterio de paridad](replica/parity.md)
 
+## Gestión de Conexiones
+
+SCode permite conectarse a múltiples proveedores de inteligencia artificial sin necesidad de conocimientos técnicos avanzados. El sistema de gestión de conexiones ofrece una experiencia sencilla e intuitiva totalmente integrada en la interfaz de terminal (TUI).
+
+### Sistema de Conexiones
+
+El sistema de conexiones de SCode te permite utilizar diferentes modelos de IA de distintos proveedores en una misma sesión. Una vez configuradas, las conexiones se almacenan globalmente y están disponibles en todos tus proyectos, sesiones y perfiles.
+
+### Proveedores Soportados
+
+SCode es compatible con los principales proveedores de modelos de lenguaje:
+
+- **Amazon Bedrock**: Accede a modelos como Claude, Llama, Titan y otros directamente desde tu cuenta de AWS
+- **OpenAI**: Utiliza modelos GPT-3.5, GPT-4 y otros disponibles en la plataforma OpenAI
+- **Anthropic**: Conecta directamente con los modelos Claude de Anthropic
+- **Google Vertex AI**: Accede a modelos Gemini y otras IA de Google
+- **Azure OpenAI**: Para usuarios que utilizan los servicios de Azure
+- **Modelos locales**: Compatible con endpoints personalizados para modelos autohospedados
+
+### Métodos de Autenticación
+
+SCode ofrece varios métodos de autenticación adaptados a cada proveedor:
+
+1. **API Key**: El método más común, simplemente introduce tu clave API cuando se te solicite
+2. **Autenticación por perfil**: Para AWS (perfil nombrado o SSO) se integra con tus credenciales existentes
+3. **Inicio de sesión interactivo**: Algunos proveedores ofrecen flujos de autenticación mediante navegador
+4. **Variables de entorno**: Opción avanzada para usuarios que prefieren configuración basada en entorno
+
+### Configurar Conexiones desde la TUI
+
+Configurar una nueva conexión es muy sencillo:
+
+1. Abre SCode con el comando `scode`
+2. Pulsa `Ctrl+P` para abrir la paleta de comandos
+3. Busca y selecciona "Configurar nueva conexión" o usa el comando `/connect`
+4. Selecciona el proveedor que deseas configurar
+5. Sigue las instrucciones en pantalla para introducir tus credenciales
+
+**Ejemplo práctico**: Para conectar con OpenAI, simplemente selecciona "OpenAI" como proveedor y pega tu API Key cuando se te solicite. La conexión quedará guardada automáticamente.
+
+### Cambiar de Modelo Sin Reconfigurar
+
+Una vez que has configurado un proveedor, puedes cambiar fácilmente entre sus modelos:
+
+1. Pulsa `Shift+Tab` para acceder al selector de agentes/perfiles
+2. Selecciona el agente al que quieres asignar un modelo diferente (Build, Plan, Orquestador o perfiles personalizados)
+3. En el menú de configuración del agente, selecciona un modelo diferente del mismo proveedor
+
+Esto te permite, por ejemplo, usar GPT-4 para tareas complejas y GPT-3.5 para tareas más simples sin tener que reconfigurar la conexión completa.
+
+### Almacenamiento Global de Conexiones
+
+Todas las conexiones que configures se almacenan de manera segura y global:
+
+- Las credenciales se guardan cifradas en tu sistema
+- Las conexiones están disponibles en todos tus proyectos
+- No necesitas volver a configurarlas cada vez que abras SCode
+- Puedes gestionar, editar o eliminar tus conexiones desde cualquier momento
+
+### Compatibilidad Multiplataforma
+
+El sistema de conexiones funciona de igual manera en todas las plataformas soportadas:
+
+- **Windows**: Integración con el administrador de credenciales de Windows
+- **macOS**: Uso del llavero del sistema para almacenar credenciales de forma segura
+- **Linux**: Almacenamiento cifrado siguiendo las mejores prácticas del sistema
+
+Las conexiones configuradas en una plataforma estarán disponibles si usas SCode en otra plataforma, siempre que utilices el mismo directorio de configuración.
+
 ## Diseño y verificación
 
 - [Reconocimiento](replica/recon.md), [arquitectura](replica/architecture.md), [diseño](replica/design/components.md) y [bitácora](replica/build-log.md).

@@ -1,0 +1,9 @@
+{
+  "id": "test-profile",
+  "protocol": "openai-chat",
+  "endpoint": "https://api.openai.com/v1",
+  "model": "gpt-4",
+  "credential": "TEST_API_KEY",
+  "credentialRevision": "1ead73cf-9f6d-4bb9-bee6-11b2e089cdb0",
+  "maxOutputTokens": 1000
+}

@@ -1,17 +1,1 @@
-{
-  "compilerOptions": {
-    "target": "ESNext",
-    "lib": ["ESNext"],
-    "module": "Preserve",
-    "moduleResolution": "Bundler",
-    "allowImportingTsExtensions": true,
-    "verbatimModuleSyntax": true,
-    "resolveJsonModule": true,
-    "strict": true,
-    "skipLibCheck": true,
-    "noUncheckedIndexedAccess": true,
-    "noEmit": true,
-    "types": ["bun"]
-  },
-  "include": ["apps/**/*.ts", "packages/*/src/**/*.ts", "integrations/**/*.ts", "tests/engine.test.ts", "tests/h0.test.ts", "tests/connect.test.ts", "tests/tui.test.ts"]
-}
+{"compilerOptions":{"types":["bun-types"]}}

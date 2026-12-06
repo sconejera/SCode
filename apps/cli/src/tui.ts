@@ -11,7 +11,7 @@ import { SkillLibrary } from "../../../packages/extensions/src/index.ts";
 import { profileFingerprint, type ProviderProfile, universalDetector } from "../../../packages/providers/src/index.ts";
 import { decodeText, hashBytes, readWorkspaceFile, replaceFile, workspacePath } from "../../../packages/tools/src/filesystem.ts";
 import { runCommand } from "./developer.ts";
-import { chooseConnectionModel, createLocalProfile, editConnection, profiles, removeConnection, globalProfiles } from "./profiles.ts";
+import { chooseConnectionModel, createLocalProfile, editConnection, removeConnection, globalProfiles } from "./profiles.ts";
 import type { ConnectionPrompt } from "./connect.ts";
 
 type Mode = "build" | "plan" | "orchestrator";
@@ -110,6 +110,7 @@ export async function openTui(): Promise<number> {
   let exit!: () => void;
   const done = new Promise<void>((resolveDone) => { exit = resolveDone; });
   let job: Promise<void> | undefined;
+  let cachedGlobalProfiles: ProviderProfile[] = []; // Caché para conexiones globales
 
   const saved = readAgentFile();
   const agents = [...baseAgents, ...saved];
@@ -117,6 +118,16 @@ export async function openTui(): Promise<number> {
   const message = (label: string, text: string) => { transcript.push({ label, text }); scroll = 0; invalidate(); };
   const setStatus = (text: string) => { status = text; invalidate(); };
   const show = (title: string, text: string) => { modal = { kind: "view", title, lines: text.split("\n"), offset: 0 }; invalidate(); };
+
+  // Función para actualizar el caché de conexiones globales
+  async function updateGlobalProfilesCache() {
+    try {
+      cachedGlobalProfiles = await globalProfiles();
+    } catch (error) {
+      console.warn("Error al actualizar caché de conexiones globales:", error);
+      // Mantener el caché anterior en caso de error
+    }
+  }
 
   function readAgentFile(): Agent[] {
     if (!lstatSync(agentFile, { throwIfNoEntry: false })?.isFile()) return [];
@@ -142,6 +153,20 @@ export async function openTui(): Promise<number> {
     rendering = setTimeout(() => { rendering = undefined; draw(); }, 16);
   }
 
+  // Actualizar el caché de conexiones globales periódicamente
+  async function refreshGlobalProfiles() {
+    await updateGlobalProfilesCache();
+    // Programar la próxima actualización en 30 segundos
+    if (!lifetime.signal.aborted) {
+      setTimeout(() => {
+        void refreshGlobalProfiles();
+      }, 30000);
+    }
+  }
+
+  // Iniciar la actualización periódica
+  void refreshGlobalProfiles();
+
   function draw() {
     const columns = Math.max(20, output.columns ?? 80);
     const rows = Math.max(12, output.rows ?? 24);
@@ -153,7 +178,7 @@ export async function openTui(): Promise<number> {
     // Mostrar información de la conexión con etiquetas claras
     let connectionInfo = "Sin modelo";
     if (connection) {
-      const isGlobal = globalProfiles().some(gp => gp.id === connection!.id);
+      const isGlobal = cachedGlobalProfiles.some(gp => gp.id === connection!.id);
       const autoDetected = connection.autoDetection ? ` (${connection.autoDetection.confidence})` : "";
       const globalLabel = isGlobal ? " [global]" : "";
       connectionInfo = connection.id + globalLabel + autoDetected + " / " + connection.model;
@@ -278,7 +303,7 @@ export async function openTui(): Promise<number> {
     if (!available.length) throw new Error("Añade una conexión compatible con /connect.");
     
     // Separar conexiones globales y locales para mostrarlas con etiquetas claras
-    const globalConnections = globalProfiles();
+    const globalConnections = await globalProfiles();
     const localConnections = available.filter(p => !globalConnections.some(gp => gp.id === p.id));
     
     // Crear opciones con etiquetas claras
@@ -336,9 +361,9 @@ export async function openTui(): Promise<number> {
   }
 
   const library = () => new SkillLibrary({ root, dataDir: directory });
-  const discover = () => {
+  const discover = async () => {
     const allProfiles = profiles(directory);
-    const globalConnections = globalProfiles();
+    const globalConnections = await globalProfiles();
     return allProfiles.map((profile) => {
       const isGlobal = globalConnections.some(gp => gp.id === profile.id);
       const typeLabel = isGlobal ? "[global]" : "[local]";
@@ -401,7 +426,7 @@ export async function openTui(): Promise<number> {
         setStatus(isGlobal ? "Conexión global añadida" : "Conexión local añadida");
       } else if (operation === "edit-global" || operation === "edit-local") {
         const isGlobal = operation === "edit-global";
-        const connections = isGlobal ? globalProfiles() : profiles(directory).filter(p => !globalProfiles().some(gp => gp.id === p.id));
+        const connections = isGlobal ? await globalProfiles() : profiles(directory).filter(p => !globalProfiles().some(gp => gp.id === p.id));
         if (connections.length === 0) {
           setStatus(isGlobal ? "No hay conexiones globales" : "No hay conexiones locales");
           return;
@@ -411,7 +436,7 @@ export async function openTui(): Promise<number> {
         setStatus(isGlobal ? "Conexión global editada" : "Conexión local editada");
       } else if (operation === "remove-global" || operation === "remove-local") {
         const isGlobal = operation === "remove-global";
-        const connections = isGlobal ? globalProfiles() : profiles(directory).filter(p => !globalProfiles().some(gp => gp.id === p.id));
+        const connections = isGlobal ? await globalProfiles() : profiles(directory).filter(p => !globalProfiles().some(gp => gp.id === p.id));
         if (connections.length === 0) {
           setStatus(isGlobal ? "No hay conexiones globales" : "No hay conexiones locales");
           return;
@@ -421,7 +446,7 @@ export async function openTui(): Promise<number> {
         if (connection?.id === id) connection = undefined;
         setStatus(isGlobal ? "Conexión global retirada" : "Conexión local retirada");
       } else if (operation === "list-global") {
-        const connections = globalProfiles();
+        const connections = await globalProfiles();
         if (connections.length === 0) {
           setStatus("No hay conexiones globales");
           return;
@@ -431,7 +456,7 @@ export async function openTui(): Promise<number> {
         ).join("\n\n"));
       } else if (operation === "list-all") {
         const allConnections = profiles(directory);
-        const globalConnections = globalProfiles();
+        const globalConnections = await globalProfiles();
         
         if (allConnections.length === 0) {
           setStatus("No hay conexiones configuradas");
@@ -452,7 +477,7 @@ export async function openTui(): Promise<number> {
         return;
       }
       
-      const isGlobal = globalProfiles().some(gp => gp.id === connection!.id);
+      const isGlobal = profiles().some(gp => gp.id === connection!.id);
       const globalLabel = isGlobal ? "[global]" : "[local]";
       const autoDetectedLabel = connection.autoDetection ? " (autodetectada)" : "";
       
@@ -498,7 +523,7 @@ export async function openTui(): Promise<number> {
           for (const profile of detectedProfiles) {
             try {
               // Verificar si ya existe
-              const entries = globalProfiles();
+              const entries = await globalProfiles();
               if (!entries.some((entry) => entry.id === profile.id)) {
                 // En una implementación real, aquí llamaríamos a una función para guardar
                 // Por ahora solo incrementamos el contador
@@ -516,7 +541,7 @@ export async function openTui(): Promise<number> {
           if (profile) {
             try {
               // Verificar si ya existe
-              const entries = globalProfiles();
+              const entries = await globalProfiles();
               if (!entries.some((entry) => entry.id === profile.id)) {
                 // En una implementación real, aquí llamaríamos a una función para guardar
                 setStatus(`Conexión preparada para importar: ${profile.id}`);

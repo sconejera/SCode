@@ -1,0 +1,1 @@
+{"id":"test-profile","protocol":"openai-chat","endpoint":"https://api.openai.com/v1","model":"gpt-4","credential":"TEST_API_KEY","credentialRevision":"f772d810-4579-4836-931e-b30a710adfec","maxOutputTokens":1000}
