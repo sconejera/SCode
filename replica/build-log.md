@@ -1,5 +1,8 @@
 # Completadas features de aprendizaje experiencial
 
+## 2026-12-06 — Ratificación del cliente agéntico
+Objetivo como ciclo central, elección de modelos por el usuario para cada subagente, conexiones globales API Key/Auth0/SSO según proveedor y pantalla inicial SCODE en arte ASCII. Se corrigen las matrices de requisitos incompatibles. Documentación únicamente; código y pruebas pendientes.
+
 ## 2026-12-06 — Dirección: recuperación y finalización de SCode en una sesión
 - Estado auditado: fc5be03; developer.ts es un placeholder, journal y delegation eliminados en 16b8440, imports y autorizaciones residuales; scode sin argumentos solo muestra ayuda. La TUI está pendiente.
 - Se actualiza la orden vigente, AGENTS.md y contratos incompatibles. Solo main (única rama verificada); no ramas adicionales, copias, respaldos ni worktrees.

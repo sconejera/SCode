@@ -77,3 +77,5 @@ Antecedente de agente-nvidia: revisión previa de app funcional Python/PySide6, 
 
 ## 11. Precisiones posteriores al informe de investigación profunda
 La orden vigente de recuperación y finalización integra las áreas funcionales existentes en una sola sesión. Build, Plan (solo chat) y Orquestador son los tres perfiles iniciales; no imponer etapas ni aprobaciones de ejecución. Bun es runtime obligatorio; scode abre la TUI directamente. Las pruebas siguen pendientes de evidencia.
+
+**Pantalla inicial:** mostrar el nombre SCODE en arte ASCII de gran tamaño, centrado sobre el cuadro de conversación, siguiendo el concepto original de la pantalla de inicio inspirado en OpenCode. Debe ser texto monoespaciado dibujado por la TUI, no una imagen, una pantalla web ni un programa separado. El encabezado forma parte de la misma interfaz interactiva.

@@ -49,3 +49,5 @@ Codex prepara las pruebas y entrega comandos de ejecución; la Dot audita y Seba
 - Motor recuperado, sin placeholders ni imports a módulos eliminados; capacidades existentes integradas y accesibles.
 - Bedrock SSO/API Key y demás proveedores preservados.
 - Una rama main y entrega de la implementación en una sesión. No cerrar la aceptación funcional hasta que las pruebas del propietario aporten evidencia.
+
+**Pantalla inicial:** mostrar el nombre SCODE en arte ASCII de gran tamaño, centrado sobre el cuadro de conversación, siguiendo el concepto original de la pantalla de inicio inspirado en OpenCode. Debe ser texto monoespaciado dibujado por la TUI, no una imagen, una pantalla web ni un programa separado. El encabezado forma parte de la misma interfaz interactiva.

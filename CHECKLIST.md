@@ -13,3 +13,5 @@ Consultar [OT única](INSTRUCCION-GENERAL-CODEX.md) y [AGENTS.md](AGENTS.md). La
 - [ ] El motor mantiene el objetivo y ejecuta el ciclo agéntico real hasta alcanzarlo, cancelar o encontrar un impedimento real.
 - [ ] Orquestador pregunta al usuario qué modelo asignar a cada subagente y utiliza las elecciones.
 - [ ] Ajustes globales y conexiones desde la TUI: API Key, Auth0 o SSO cuando el proveedor lo admita; reutilización entre perfiles/proyectos, sin editar JSON para uso normal.
+
+- [ ] La pantalla inicial de `scode` muestra el título SCODE en arte ASCII sobre el cuadro de conversación, dentro de la misma TUI.
