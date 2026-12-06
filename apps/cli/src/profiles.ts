@@ -36,7 +36,7 @@ export function selectProfile(directory: string, id: string | undefined) {
   const configured = profiles(directory);
   if (!id && configured.length === 1) return configured[0]!;
   const profile = configured.find((entry) => entry.id === id);
-  if (!profile) throw new Error("Elige un perfil configurado con --profile.");
+  if (!profile && id) throw new Error("Perfil '" + id + "' no encontrado.");
   return profile;
 }
 

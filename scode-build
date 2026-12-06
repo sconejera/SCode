@@ -1,0 +1,26 @@
+#!/bin/bash
+# SCode - Constructor Directo (Build/Orchestrator)
+cd "$(dirname "$0")"
+
+if [ $# -eq 0 ]; then
+  # Sin argumentos: pedir objetivo directamente
+  echo "🔨 SCode Constructor Directo"
+  echo "================================"
+  read -p "🎯 Objetivo: " objetivo
+  
+  if [ -z "$objetivo" ]; then
+    echo "Necesito un objetivo para construir."
+    exit 1
+  fi
+  
+  echo "🚀 Ejecutando: $objetivo"
+  bun run apps/cli/src/index.ts run "$objetivo"
+else
+  # Si pasa argumento, asumir que es objetivo
+  if [[ "$1" == "run" ]]; then
+    bun run apps/cli/src/index.ts run "${@:2}"
+  else
+    # Si no comienza con "run", agregarlo
+    bun run apps/cli/src/index.ts run "$@"
+  fi
+fi
