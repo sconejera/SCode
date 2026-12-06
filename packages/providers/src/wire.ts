@@ -1,5 +1,5 @@
 import type { Json, JsonObject, ModelDelta, ToolCall } from "../../core/src/contracts.ts";
-import { ProviderError, record, type ProviderProfile } from "./profile.ts";
+import { ProviderError, record, type ProviderProfile, type Auth0Authentication } from "./profile.ts";
 import { authenticateSignedRequest } from "./sigv4.ts";
 
 const maxFrame = 2_000_000;
@@ -53,22 +53,38 @@ export function truncated(): never {
 }
 
 export async function send(profile: ProviderProfile, secret: string | undefined, path: string, signal: AbortSignal, body?: JsonObject): Promise<Response> {
-  if (profile.credential && !secret) throw new ProviderError("Credencial del perfil no disponible.", "access");
-  if (secret && /[\x00-\x20\x7f]/.test(secret)) throw new ProviderError("Formato de credencial inválido.", "access");
   const headers = new Headers({ accept: body ? "text/event-stream, application/x-ndjson" : "application/json" });
   if (body) headers.set("content-type", "application/json");
+  
+  // Manejar autenticación específica del protocolo
   if (profile.protocol === "anthropic") {
     headers.set("anthropic-version", "2023-06-01");
-    if (secret) headers.set("x-api-key", secret);
+    if (secret && !profile.authentication) headers.set("x-api-key", secret);
   } else if (profile.protocol === "gemini") {
-    if (secret) headers.set("x-goog-api-key", secret);
-  } else if (secret) {
+    if (secret && !profile.authentication) headers.set("x-goog-api-key", secret);
+  } else if (secret && !profile.authentication) {
     headers.set("authorization", `Bearer ${secret}`);
   }
+  
   const url = new URL(`${profile.endpoint}/${path}`);
   const method = body ? "POST" : "GET";
   const payload = body ? JSON.stringify(body) : undefined;
-  if (profile.authentication) await authenticateSignedRequest(url, method, headers, payload ?? "", profile.authentication, signal);
+  
+  // Manejar autenticación explícita
+  if (profile.authentication) {
+    if (profile.authentication.type === "sigv4") {
+      await authenticateSignedRequest(url, method, headers, payload ?? "", profile.authentication, signal);
+    } else if (profile.authentication.type === "auth0") {
+      // Para Auth0, obtenemos un token y lo usamos como Bearer token
+      const token = await getAuth0Token(profile.authentication, secret);
+      headers.set("authorization", `Bearer ${token}`);
+    }
+  } else if (profile.credential && !secret) {
+    throw new ProviderError("Credencial del perfil no disponible.", "access");
+  }
+  
+  if (secret && /[\x00-\x20\x7f]/.test(secret)) throw new ProviderError("Formato de credencial inválido.", "access");
+  
   let response: Response;
   try {
     response = await fetch(url, {
@@ -121,6 +137,53 @@ export async function readJson(response: Response, limit = maxFrame): Promise<Js
   } finally {
     void reader.cancel().catch(() => {});
     reader.releaseLock();
+  }
+}
+
+// Función para obtener un token de acceso de Auth0
+async function getAuth0Token(auth: Auth0Authentication, secret: string | undefined): Promise<string> {
+  if (!secret) {
+    throw new ProviderError("Credencial del perfil no disponible para Auth0.", "access");
+  }
+  
+  const domain = auth.domain.startsWith("https://") ? auth.domain : `https://${auth.domain}`;
+  const tokenUrl = `${domain}/oauth/token`;
+  
+  const body = new URLSearchParams({
+    grant_type: "client_credentials",
+    client_id: auth.clientId,
+    client_secret: secret,
+    ...(auth.audience ? { audience: auth.audience } : {}),
+    ...(auth.scope ? { scope: auth.scope } : {})
+  });
+  
+  try {
+    const response = await fetch(tokenUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded"
+      },
+      body: body.toString()
+    });
+    
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new ProviderError(`Error obteniendo token de Auth0: ${response.status} - ${errorText}`, "access");
+    }
+    
+    const data = await response.json();
+    const accessToken = data.access_token;
+    
+    if (!accessToken || typeof accessToken !== "string") {
+      throw new ProviderError("Token de acceso no válido recibido de Auth0.", "access");
+    }
+    
+    return accessToken;
+  } catch (error) {
+    if (error instanceof ProviderError) {
+      throw error;
+    }
+    throw new ProviderError(`Error de red en autenticación Auth0: ${error instanceof Error ? error.message : String(error)}`, "network");
   }
 }
 

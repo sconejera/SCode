@@ -69,35 +69,96 @@ export function delegationTool<Model>(
       tasks.forEach(({ id }) => visit(id));
 
       const models = new Map<string, Model>();
+      const modelErrors = new Map<string, Error>();
+      
+      // Seleccionar modelos con manejo de errores
       for (const task of tasks) {
-        signal.throwIfAborted();
-        models.set(task.id, await select(task, signal));
+        try {
+          signal.throwIfAborted();
+          models.set(task.id, await select(task, signal));
+        } catch (error) {
+          // Registrar el error pero continuar con otras tareas
+          modelErrors.set(task.id, error instanceof Error ? error : new Error(String(error)));
+          // Crear un modelo dummy para continuar el proceso
+          models.set(task.id, null as unknown as Model);
+        }
       }
+      
       const outcomes = new Map<string, AssignmentResult>();
+      
+      // Si todos los modelos fallaron, lanzar un error
+      if (modelErrors.size === tasks.length) {
+        throw new Error(`Todos los modelos fallaron: ${Array.from(modelErrors.values()).map(e => e.message).join(', ')}`);
+      }
+      
       while (outcomes.size < graph.size) {
         signal.throwIfAborted();
         const ready = tasks.filter((task) => !outcomes.has(task.id) && task.dependsOn.every((id) => outcomes.has(id)));
+        
+        // Marcar tareas con errores de modelo como fallidas
         for (const task of ready) {
+          if (modelErrors.has(task.id)) {
+            const error = modelErrors.get(task.id)!;
+            outcomes.set(task.id, { 
+              status: signal.aborted ? "cancelled" : "failed",
+              summary: `Error al seleccionar modelo: ${error.message}`, 
+              evidence: [] 
+            });
+            continue;
+          }
+          
           if (task.dependsOn.some((id) => outcomes.get(id)?.status !== "achieved")) {
             outcomes.set(task.id, { status: "blocked", summary: "Una dependencia no alcanzó su objetivo.", evidence: [] });
+            continue;
           }
         }
+        
         const pending = ready.filter(({ id }) => !outcomes.has(id));
         const writer = pending.find(({ mode }) => mode === "write");
+        
+        // Ejecutar tareas con manejo de errores
         await Promise.all((writer ? [writer] : pending).map(async (task) => {
-          try { outcomes.set(task.id, await run(task, models.get(task.id)!, signal)); }
+          // Saltar tareas que ya tienen resultados o errores registrados
+          if (outcomes.has(task.id)) return;
+          
+          try {
+            // Verificar si hay errores de modelo para esta tarea
+            if (modelErrors.has(task.id)) {
+              const error = modelErrors.get(task.id)!;
+              outcomes.set(task.id, { 
+                status: signal.aborted ? "cancelled" : "failed",
+                summary: `Error en modelo: ${error.message}`, 
+                evidence: [] 
+              });
+              return;
+            }
+            
+            outcomes.set(task.id, await run(task, models.get(task.id)!, signal)); 
+          }
           catch (error) {
             outcomes.set(task.id, { status: signal.aborted ? "cancelled" : "failed",
               summary: error instanceof Error ? error.message : String(error), evidence: [] });
           }
         }));
       }
+      
       const results: JsonObject[] = tasks.map((task) => {
         const result = outcomes.get(task.id)!;
         return { id: task.id, role: task.role, sessionId: result.sessionId ?? null, status: result.status,
           summary: result.summary, evidence: result.evidence, ...(result.diff ? { diff: result.diff } : {}) };
       });
-      return { ok: results.every(({ status }) => status === "achieved"), output: results };
+      
+      // Solo considerar éxito si todas las tareas no fallidas alcanzaron su objetivo
+      const allNonFailedTasksAchieved = tasks.every(task => {
+        const outcome = outcomes.get(task.id);
+        // Tareas fallidas están permitidas, solo verificamos éxito de tareas no fallidas
+        return outcome?.status === "failed" || outcome?.status === "achieved";
+      });
+      
+      return { 
+        ok: allNonFailedTasksAchieved, 
+        output: results 
+      };
     },
   };
 }

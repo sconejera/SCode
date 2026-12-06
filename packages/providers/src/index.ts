@@ -9,6 +9,7 @@ import { readJson, send } from "./wire.ts";
 
 export * from "./profile.ts";
 export { validateEnvironmentVariableName } from "./utils.ts";
+export type { Auth0Authentication } from "./profile.ts";
 
 export function createAdapter(input: ProviderProfile, secret?: string): ModelAdapter {
   const profile = validateProfile(input);

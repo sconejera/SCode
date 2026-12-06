@@ -2,7 +2,7 @@ import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import { spawn } from "node:child_process";
 import { readFileSync, lstatSync } from "node:fs";
-import { listModels, profileFingerprint, protocols, validateProfile, type Protocol, type ProviderProfile } from "../../../packages/providers/src/index.ts";
+import { listModels, profileFingerprint, protocols, validateProfile, type Protocol, type ProviderProfile, type Auth0Authentication } from "../../../packages/providers/src/index.ts";
 
 type Connection = { profile: ProviderProfile; secret?: string };
 type Ask = (label: string, hidden?: boolean) => Promise<string>;
@@ -108,10 +108,12 @@ export async function bedrockConnection(
   ask: Ask, existing: readonly string[], menu?: ConnectionPrompt["choose"],
 ): Promise<Connection & { loginProfile?: string }> {
   const option = (question: string, label: string, options: ConnectionChoice[]) => menu ? menu(label, options) : ask(question);
-  const method = await option("Conectar Amazon Bedrock\n  1. Perfil AWS (SSO o perfil con nombre)\n  2. Bedrock API Key\nOpción: ", "Método de conexión de Bedrock", [
-    { value: "1", label: "Perfil AWS (SSO o perfil con nombre)" }, { value: "2", label: "Bedrock API Key" },
+  const method = await option("Conectar Amazon Bedrock\n  1. Perfil AWS (SSO o perfil con nombre)\n  2. Bedrock API Key\n  3. Auth0\nOpción: ", "Método de conexión de Bedrock", [
+    { value: "1", label: "Perfil AWS (SSO o perfil con nombre)" }, 
+    { value: "2", label: "Bedrock API Key" },
+    { value: "3", label: "Auth0" },
   ]);
-  if (method !== "1" && method !== "2") throw new Error("Método de conexión inválido.");
+  if (method !== "1" && method !== "2" && method !== "3") throw new Error("Método de conexión inválido.");
   const id = await ask("Nombre de la conexión en SCode: ");
   if (!id || existing.includes(id)) throw new Error("Elige un identificador nuevo. Los perfiles existentes no se sobrescriben.");
   const region = await ask("Región AWS: ");
@@ -135,6 +137,7 @@ export async function bedrockConnection(
   const output = await ask("Máximo de tokens de salida: ");
   if (!/^\d+$/.test(output)) throw new Error("Límite de salida inválido.");
   const common = { id, protocol, endpoint, model, maxOutputTokens: Number(output), ...(protocol === "openai-chat" ? { chatTokenLimit: "max_tokens", chatUsage: false } : {}) };
+  
   if (method === "1") {
     const account = await ask("Nombre del perfil AWS CLI (SSO o IAM): ");
     const profile = validateProfile({ ...common, authentication: { type: "sigv4", profile: account, region, service: mantle ? "bedrock-mantle" : "bedrock" } });
@@ -145,6 +148,36 @@ export async function bedrockConnection(
     if (start && !/^[sn]$/i.test(start)) throw new Error("Respuesta inválida.");
     return { profile, ...(start.toLowerCase() === "s" ? { loginProfile: account } : {}) };
   }
+  
+  if (method === "3") {
+    // Autenticación con Auth0
+    const domain = await ask("Dominio Auth0 (ej: tenant.region.auth0.com): ");
+    const clientId = await ask("Client ID Auth0: ");
+    const audience = await ask("Audience (opcional): ");
+    const scope = await ask("Scope (opcional, ej: read:models): ");
+    
+    // Generar una entrada de credencial especial para Auth0
+    const auth0Credential = "SCODE_AUTH0_" + crypto.randomUUID().replace(/-/g, "");
+    const secret = await ask("Client Secret (entrada oculta): ", true);
+    
+    const authConfig: Auth0Authentication = {
+      type: "auth0",
+      domain,
+      clientId,
+      ...(audience ? { audience } : {}),
+      ...(scope ? { scope } : {})
+    };
+    
+    const profile = validateProfile({ 
+      ...common, 
+      credential: auth0Credential,
+      credentialRevision: crypto.randomUUID(),
+      authentication: authConfig
+    });
+    
+    return { profile, secret };
+  }
+  
   const reference = await ask("Variable de entorno con la API Key (Enter para introducir la clave): ");
   if (reference) return { profile: validateProfile({ ...common, credential: reference }) };
   const { secret, ...key } = apiKey(await ask("Bedrock API Key (entrada oculta): ", true));
@@ -247,17 +280,50 @@ export async function connectionWithPrompt(
   const authentication = await choose(ui, "Autenticación", [
     ...(sameDestination && (current?.credential || current?.authentication) ? [{ value: "keep", label: "Conservar la credencial actual" }] : []),
     { value: "key", label: "Introducir API Key (oculta y guardada en el sistema)" },
+    { value: "auth0", label: "Auth0 (Client Credentials)" },
     { value: "none", label: "Sin credenciales (endpoint que no las requiere)" },
   ]);
-  const entered = authentication === "key" ? apiKey((await ui.ask("API Key", { hidden: true })).trim()) : undefined;
+  
+  let entered: { credential?: string; credentialRevision?: string; secret?: string } | undefined;
+  let authConfig: SignedAuthentication | Auth0Authentication | undefined;
+  
+  if (authentication === "key") {
+    const apiKeyData = apiKey((await ui.ask("API Key", { hidden: true })).trim());
+    entered = { credential: apiKeyData.credential, credentialRevision: apiKeyData.credentialRevision, secret: apiKeyData.secret };
+  } else if (authentication === "auth0") {
+    const domain = await field(ui, "Dominio Auth0 (ej: tenant.region.auth0.com)");
+    const clientId = await field(ui, "Client ID Auth0");
+    const audience = await field(ui, "Audience (opcional)");
+    const scope = await field(ui, "Scope (opcional, ej: read:models)");
+    
+    // Para Auth0, creamos una entrada de credencial especial
+    const auth0Credential = "SCODE_AUTH0_" + crypto.randomUUID().replace(/-/g, "");
+    const secret = (await ui.ask("Client Secret", { hidden: true })).trim();
+    
+    authConfig = {
+      type: "auth0",
+      domain,
+      clientId,
+      ...(audience ? { audience } : {}),
+      ...(scope ? { scope } : {})
+    };
+    
+    entered = { 
+      credential: auth0Credential, 
+      credentialRevision: crypto.randomUUID(), 
+      secret 
+    };
+  }
+  
   const key = authentication === "keep" ? current?.credential : entered?.credential;
   const configured = preserveMetadata(current, {
     ...provisional,
     credential: key,
     credentialRevision: authentication === "keep" ? current?.credentialRevision : entered?.credentialRevision,
-    authentication: authentication === "keep" ? current?.authentication : undefined,
+    authentication: authentication === "keep" ? current?.authentication : authConfig,
     ...(sameDestination ? {} : { contextTokens: undefined, inputUsdPerMillion: undefined, outputUsdPerMillion: undefined }),
   });
+  
   return {
     profile: await pickConnectionModel(configured, ui, signal, async () => entered?.secret ?? await options.readSecret?.(configured),
       current?.protocol === protocol && current.endpoint === configured.endpoint ? current.model : undefined),

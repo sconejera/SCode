@@ -17,13 +17,21 @@ export type CapabilityEvidence = {
 
 export type SignedAuthentication = { type: "sigv4"; profile: string; region: string; service: string };
 
+export type Auth0Authentication = { 
+  type: "auth0"; 
+  domain: string; 
+  clientId: string; 
+  audience?: string;
+  scope?: string;
+};
+
 export type ProviderProfile = {
   id: string;
   protocol: Protocol;
   endpoint: string;
   model: string;
   credential?: string;
-  authentication?: SignedAuthentication;
+  authentication?: SignedAuthentication | Auth0Authentication;
   credentialRevision?: string;
   maxOutputTokens: number;
   contextTokens?: number;
@@ -97,18 +105,45 @@ export function validateProfile(input: unknown): ProviderProfile {
   if (credential !== undefined && !validateEnvironmentVariableName(credential)) {
     throw new ProviderError("La credencial debe ser una referencia de entorno válida (alfanumérica, guion bajo, comenzando con letra o guion bajo).", "profile");
   }
-  let authentication: SignedAuthentication | undefined;
+  let authentication: SignedAuthentication | Auth0Authentication | undefined;
   if (source.authentication !== undefined) {
     const auth = record(source.authentication);
-    if (!auth || auth.type !== "sigv4") throw new ProviderError("Método de autenticación no admitido.", "profile");
-    const account = validString(auth.profile, "authentication.profile");
-    const region = validString(auth.region, "authentication.region");
-    const service = validString(auth.service, "authentication.service");
-    if (account.startsWith("-") || !/^[a-z0-9-]+$/.test(region) || !/^[a-z0-9-]+$/.test(service) ||
-      endpoint.protocol !== "https:" || credential !== undefined) {
-      throw new ProviderError("La firma SigV4 exige HTTPS, perfil, región y servicio explícitos, sin clave API simultánea.", "profile");
+    if (!auth || (auth.type !== "sigv4" && auth.type !== "auth0")) throw new ProviderError("Método de autenticación no admitido.", "profile");
+    
+    if (auth.type === "sigv4") {
+      const account = validString(auth.profile, "authentication.profile");
+      const region = validString(auth.region, "authentication.region");
+      const service = validString(auth.service, "authentication.service");
+      if (account.startsWith("-") || !/^[a-z0-9-]+$/.test(region) || !/^[a-z0-9-]+$/.test(service) ||
+        endpoint.protocol !== "https:" || credential !== undefined) {
+        throw new ProviderError("La firma SigV4 exige HTTPS, perfil, región y servicio explícitos, sin clave API simultánea.", "profile");
+      }
+      authentication = { type: "sigv4", profile: account, region, service };
+    } else if (auth.type === "auth0") {
+      const domain = validString(auth.domain, "authentication.domain");
+      const clientId = validString(auth.clientId, "authentication.clientId");
+      
+      // Validar que el dominio tenga un formato válido
+      try {
+        const domainUrl = new URL(domain.startsWith("https://") ? domain : `https://${domain}`);
+        if (domainUrl.protocol !== "https:") {
+          throw new ProviderError("El dominio Auth0 debe usar HTTPS.", "profile");
+        }
+      } catch {
+        throw new ProviderError("Dominio Auth0 inválido.", "profile");
+      }
+      
+      // Validar clientId
+      if (!clientId || /[\x00-\x20\x7f]/.test(clientId)) {
+        throw new ProviderError("ClientId Auth0 inválido.", "profile");
+      }
+      
+      // Validar audience y scope si están presentes
+      const audience = auth.audience !== undefined ? validString(auth.audience, "authentication.audience") : undefined;
+      const scope = auth.scope !== undefined ? validString(auth.scope, "authentication.scope") : undefined;
+      
+      authentication = { type: "auth0", domain, clientId, ...(audience ? { audience } : {}), ...(scope ? { scope } : {}) };
     }
-    authentication = { type: "sigv4", profile: account, region, service };
   }
   const credentialRevision = source.credentialRevision === undefined ? undefined : validString(source.credentialRevision, "credentialRevision");
   const maxOutputTokens = positiveInteger(source.maxOutputTokens, "maxOutputTokens");
